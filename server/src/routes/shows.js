@@ -4,6 +4,7 @@ import Movie from '../models/Movie.js';
 import Booking from '../models/Booking.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
+import { expirePendingBookings } from '../utils/holds.js';
 
 const router = Router();
 
@@ -11,6 +12,7 @@ const router = Router();
 router.get(
   '/',
   asyncHandler(async (req, res) => {
+    await expirePendingBookings();
     const filter = req.query.movieId ? { movie: req.query.movieId } : {};
     const shows = await Show.find(filter).populate('movie').sort({ date: 1, time: 1 });
     res.json({ shows });
@@ -21,6 +23,7 @@ router.get(
 router.get(
   '/:id',
   asyncHandler(async (req, res) => {
+    await expirePendingBookings();
     const show = await Show.findById(req.params.id).populate('movie');
     if (!show) return res.status(404).json({ message: 'Show not found.' });
     res.json({

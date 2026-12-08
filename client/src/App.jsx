@@ -6,6 +6,7 @@ import Register from './pages/Register';
 import Movies from './pages/Movies';
 import MovieDetail from './pages/MovieDetail';
 import SeatSelection from './pages/SeatSelection';
+import PaymentPage from './pages/PaymentPage';
 import MyBookings from './pages/MyBookings';
 import AdminMovies from './pages/admin/AdminMovies';
 import AdminShows from './pages/admin/AdminShows';
@@ -26,6 +27,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <SeatSelection />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/bookings/:id/pay"
+            element={
+              <RequireAuth>
+                <PaymentPage />
               </RequireAuth>
             }
           />

@@ -45,7 +45,7 @@ export default function MyBookings() {
 
   const now = new Date();
   const upcoming = bookings.filter(
-    (b) => b.status === 'confirmed' && showDateTime(b) >= now
+    (b) => (b.status === 'confirmed' || b.status === 'pending') && showDateTime(b) >= now
   );
   const rest = bookings.filter((b) => !upcoming.includes(b));
   const list = tab === 'upcoming' ? upcoming : rest;
@@ -86,10 +86,15 @@ export default function MyBookings() {
               </p>
             </div>
             <div className="booking-side">
-              <span className={`badge ${b.status === 'confirmed' ? 'badge-success' : 'badge-danger'}`}>
-                {b.status}
+              <span className={`badge badge-${{ confirmed: 'success', pending: 'warning' }[b.status] || 'danger'}`}>
+                {b.status === 'pending' ? 'awaiting payment' : b.status}
               </span>
-              {b.status === 'confirmed' && showDateTime(b) >= now && (
+              {b.status === 'pending' && (
+                <Link className="btn btn-sm" to={`/bookings/${b._id}/pay`}>
+                  Pay now
+                </Link>
+              )}
+              {(b.status === 'confirmed' || b.status === 'pending') && showDateTime(b) >= now && (
                 <button
                   className="btn btn-outline btn-sm"
                   disabled={cancellingId === b._id}

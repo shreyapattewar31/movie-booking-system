@@ -27,8 +27,17 @@ const bookingSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['confirmed', 'cancelled'],
-      default: 'confirmed',
+      enum: ['pending', 'confirmed', 'cancelled', 'expired'],
+      default: 'pending',
+    },
+    // Seat hold deadline for pending bookings; cleared once paid.
+    expiresAt: {
+      type: Date,
+    },
+    payment: {
+      method: { type: String, enum: ['card', 'upi'] },
+      transactionId: String,
+      paidAt: Date,
     },
   },
   { timestamps: true }

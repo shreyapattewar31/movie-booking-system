@@ -1,0 +1,229 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import api, { apiError } from '../api';
+import { Loader, ErrorMsg } from '../components/Feedback';
+
+const emptyCard = { number: '4111 1111 1111 1111', name: '', expiry: '12/28', cvv: '123' };
+
+const formatCardNumber = (v) =>
+  v.replace(/\D/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ');
+
+export default function PaymentPage() {
+  const { id } = useParams();
+  const [booking, setBooking] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [payError, setPayError] = useState('');
+  const [method, setMethod] = useState('card');
+  const [card, setCard] = useState(emptyCard);
+  const [upiId, setUpiId] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [paying, setPaying] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.get(`/bookings/${id}`);
+      setBooking(data.booking);
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [id]);
+
+  useEffect(() => {
+    if (booking?.status !== 'pending' || !booking.expiresAt) return;
+    const tick = () => {
+      const left = Math.max(0, Math.floor((new Date(booking.expiresAt) - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left === 0) setBooking((b) => ({ ...b, status: 'expired' }));
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [booking?.status, booking?.expiresAt]);
+
+  const validate = () => {
+    const e = {};
+    if (method === 'card') {
+      if (!/^\d{16}$/.test(card.number.replace(/\s+/g, ''))) e.number = 'Card number must be 16 digits.';
+      if (!card.name.trim()) e.name = 'Cardholder name is required.';
+      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(card.expiry)) e.expiry = 'Use MM/YY format.';
+      if (!/^\d{3}$/.test(card.cvv)) e.cvv = 'CVV must be 3 digits.';
+    } else if (!/^[\w.\-]+@[a-zA-Z]+$/.test(upiId)) {
+      e.upiId = 'Enter a valid UPI ID (e.g. name@bank).';
+    }
+    setFieldErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const pay = async (ev) => {
+    ev.preventDefault();
+    setPayError('');
+    if (!validate()) return;
+    setPaying(true);
+    try {
+      const payload =
+        method === 'card'
+          ? { method, card: { ...card, number: card.number.replace(/\s+/g, '') } }
+          : { method, upiId };
+      const { data } = await api.post(`/bookings/${id}/pay`, payload);
+      setBooking(data.booking);
+    } catch (err) {
+      setPayError(apiError(err));
+      if (err.response?.status === 410) {
+        setBooking((b) => ({ ...b, status: 'expired' }));
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  if (loading) return <Loader label="Loading payment…" />;
+  if (!booking) return <ErrorMsg message={error || 'Booking not found.'} onRetry={load} />;
+
+  const { show } = booking;
+
+  if (booking.status === 'confirmed') {
+    return (
+      <div className="auth-card success-card">
+        <h2>Payment successful</h2>
+        <p>
+          <strong>{show.movie?.title}</strong> — {show.date} at {show.time}, {show.screen}
+        </p>
+        <p>
+          Seats: <strong>{booking.seats.join(', ')}</strong>
+        </p>
+        <p>
+          Paid: <strong>₹{booking.totalAmount}</strong> via {booking.payment?.method?.toUpperCase()}
+        </p>
+        <p className="muted small">Transaction ID: {booking.payment?.transactionId}</p>
+        <div className="btn-row">
+          <Link className="btn" to="/my-bookings">View my bookings</Link>
+          <Link className="btn btn-outline" to="/">Browse more movies</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (booking.status !== 'pending') {
+    return (
+      <div className="auth-card success-card">
+        <h2>Payment session {booking.status}</h2>
+        <p className="muted">
+          The seat hold for this booking was released. Please pick your seats again.
+        </p>
+        <div className="btn-row">
+          <Link className="btn" to={`/movies/${show.movie?._id}`}>Back to shows</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const mins = Math.floor(secondsLeft / 60);
+  const secs = String(secondsLeft % 60).padStart(2, '0');
+
+  return (
+    <div className="payment-page">
+      <h1>Complete payment</h1>
+      <div className="payment-grid">
+        <div className="order-summary">
+          <h3>Order summary</h3>
+          <p><strong>{show.movie?.title}</strong></p>
+          <p className="muted">{show.date} · {show.time} · {show.screen}</p>
+          <p>Seats: <strong>{booking.seats.join(', ')}</strong></p>
+          <p className="order-total">Total: ₹{booking.totalAmount}</p>
+          {secondsLeft !== null && (
+            <p className={`hold-timer ${secondsLeft < 60 ? 'hold-timer-low' : ''}`}>
+              Seats held for {mins}:{secs}
+            </p>
+          )}
+        </div>
+
+        <div className="pay-panel">
+          <div className="tabs pay-tabs">
+            <button className={method === 'card' ? 'tab active' : 'tab'} onClick={() => setMethod('card')}>
+              Card
+            </button>
+            <button className={method === 'upi' ? 'tab active' : 'tab'} onClick={() => setMethod('upi')}>
+              UPI
+            </button>
+          </div>
+
+          {payError && <ErrorMsg message={payError} />}
+
+          <form onSubmit={pay} noValidate>
+            {method === 'card' ? (
+              <>
+                <label>
+                  Card number
+                  <input
+                    inputMode="numeric"
+                    value={card.number}
+                    onChange={(e) => setCard({ ...card, number: formatCardNumber(e.target.value) })}
+                  />
+                  {fieldErrors.number && <span className="field-error">{fieldErrors.number}</span>}
+                </label>
+                <label>
+                  Cardholder name
+                  <input
+                    value={card.name}
+                    onChange={(e) => setCard({ ...card, name: e.target.value })}
+                    placeholder="Name on card"
+                  />
+                  {fieldErrors.name && <span className="field-error">{fieldErrors.name}</span>}
+                </label>
+                <div className="form-row">
+                  <label>
+                    Expiry (MM/YY)
+                    <input
+                      value={card.expiry}
+                      onChange={(e) => setCard({ ...card, expiry: e.target.value.slice(0, 5) })}
+                    />
+                    {fieldErrors.expiry && <span className="field-error">{fieldErrors.expiry}</span>}
+                  </label>
+                  <label>
+                    CVV
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      value={card.cvv}
+                      onChange={(e) => setCard({ ...card, cvv: e.target.value.replace(/\D/g, '').slice(0, 3) })}
+                    />
+                    {fieldErrors.cvv && <span className="field-error">{fieldErrors.cvv}</span>}
+                  </label>
+                </div>
+              </>
+            ) : (
+              <label>
+                UPI ID
+                <input
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="yourname@bank"
+                />
+                {fieldErrors.upiId && <span className="field-error">{fieldErrors.upiId}</span>}
+              </label>
+            )}
+            <button className="btn btn-block" disabled={paying}>
+              {paying ? 'Processing payment…' : `Pay ₹${booking.totalAmount}`}
+            </button>
+          </form>
+
+          <div className="demo-creds">
+            <strong>Demo payment — no real money is charged.</strong>
+            <span>Any valid-looking card/UPI succeeds.</span>
+            <span>Card ending 0000 or UPI starting fail@ simulates a decline.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

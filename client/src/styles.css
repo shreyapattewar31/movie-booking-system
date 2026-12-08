@@ -198,7 +198,33 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   border: 1px solid var(--border);
 }
 .badge-success { color: var(--green); border-color: rgba(46, 204, 113, 0.5); }
+.badge-warning { color: var(--gold); border-color: rgba(245, 197, 24, 0.5); }
 .badge-danger { color: #ff7b72; border-color: rgba(229, 9, 20, 0.5); }
+
+/* Payment */
+.payment-page { max-width: 860px; margin: 0 auto; }
+.payment-grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px; align-items: start; }
+.order-summary, .pay-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 22px;
+}
+.order-summary p { margin: 6px 0; }
+.order-total { font-size: 1.15rem; font-weight: 700; margin-top: 12px !important; }
+.hold-timer {
+  margin-top: 14px !important;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: rgba(245, 197, 24, 0.1);
+  border: 1px solid rgba(245, 197, 24, 0.4);
+  color: var(--gold);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.hold-timer-low { background: rgba(229, 9, 20, 0.12); border-color: rgba(229, 9, 20, 0.5); color: #ff7b72; }
+.pay-tabs { margin-bottom: 16px; }
+@media (max-width: 720px) { .payment-grid { grid-template-columns: 1fr; } }
 
 /* Seat map */
 .seat-page { max-width: 760px; margin: 0 auto; }

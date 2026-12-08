@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { Loader, ErrorMsg } from '../components/Feedback';
 
@@ -7,6 +7,7 @@ const MAX_SEATS = 10;
 
 export default function SeatSelection() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [show, setShow] = useState(null);
   const [seatLabels, setSeatLabels] = useState([]);
   const [booked, setBooked] = useState([]);
@@ -14,7 +15,6 @@ export default function SeatSelection() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [booking, setBooking] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -59,7 +59,7 @@ export default function SeatSelection() {
     setError('');
     try {
       const { data } = await api.post('/bookings', { showId: id, seats: selected });
-      setBooking(data.booking);
+      navigate(`/bookings/${data.booking._id}/pay`);
     } catch (err) {
       setError(apiError(err));
       // Refresh seat map — someone may have taken our seats.
@@ -77,31 +77,6 @@ export default function SeatSelection() {
 
   if (loading) return <Loader label="Loading seat map…" />;
   if (!show) return <ErrorMsg message={error || 'Show not found.'} onRetry={load} />;
-
-  if (booking) {
-    return (
-      <div className="auth-card success-card">
-        <h2>Booking confirmed</h2>
-        <p>
-          <strong>{show.movie.title}</strong> — {show.date} at {show.time}, {show.screen}
-        </p>
-        <p>
-          Seats: <strong>{booking.seats.join(', ')}</strong>
-        </p>
-        <p>
-          Total paid: <strong>₹{booking.totalAmount}</strong>
-        </p>
-        <div className="btn-row">
-          <Link className="btn" to="/my-bookings">
-            View my bookings
-          </Link>
-          <Link className="btn btn-outline" to="/">
-            Browse more movies
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <section className="seat-page">
@@ -162,7 +137,7 @@ export default function SeatSelection() {
           )}
         </div>
         <button className="btn" disabled={selected.length === 0 || submitting} onClick={confirm}>
-          {submitting ? 'Booking…' : 'Confirm booking'}
+          {submitting ? 'Reserving seats…' : 'Proceed to payment'}
         </button>
       </div>
     </section>

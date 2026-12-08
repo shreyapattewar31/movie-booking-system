@@ -70,7 +70,7 @@ export default function AdminBookings() {
                 <td>{b.seats.join(', ')}</td>
                 <td>₹{b.totalAmount}</td>
                 <td>
-                  <span className={`badge ${b.status === 'confirmed' ? 'badge-success' : 'badge-danger'}`}>
+                  <span className={`badge badge-${{ confirmed: 'success', pending: 'warning' }[b.status] || 'danger'}`}>
                     {b.status}
                   </span>
                 </td>

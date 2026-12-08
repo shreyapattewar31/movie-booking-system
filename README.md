@@ -12,6 +12,7 @@ A full-stack movie ticket booking system built with **MongoDB, Express.js, React
 - Movie & show CRUD with input validation and meaningful HTTP error codes
 - Interactive seat map (rows A–Z, 10 seats per row) with live availability
 - **Overbooking prevention** via an atomic MongoDB check-and-reserve update — two concurrent requests can never grab the same seat
+- **Simulated payment step** — bookings start as `pending` with a 5-minute seat hold; only a successful payment (Card or UPI form) confirms them. Unpaid holds expire automatically and release the seats
 - Booking cancellation that releases seats back to the pool
 - Show scheduling clash detection (same screen + date + time)
 - Loading, empty and error states across every page; client + server form validation
@@ -116,17 +117,23 @@ You can also register a new account and choose the account type (User/Admin) on 
 | POST   | `/api/shows`              | Admin  | Create show                          |
 | PUT    | `/api/shows/:id`          | Admin  | Update show                          |
 | DELETE | `/api/shows/:id`          | Admin  | Delete show (blocked if confirmed bookings) |
-| POST   | `/api/bookings`           | Auth   | Book seats `{ showId, seats: ["A1", …] }` |
+| POST   | `/api/bookings`           | Auth   | Reserve seats `{ showId, seats: ["A1", …] }` → pending booking |
 | GET    | `/api/bookings/my`        | Auth   | Own booking history                  |
+| GET    | `/api/bookings/:id`       | Owner/Admin | Single booking (for payment page) |
+| POST   | `/api/bookings/:id/pay`   | Owner  | Simulated payment `{ method: "card"\|"upi", … }` → confirms booking |
 | GET    | `/api/bookings`           | Admin  | All bookings                         |
 | PATCH  | `/api/bookings/:id/cancel`| Owner/Admin | Cancel booking, release seats   |
 
-Errors use proper status codes: `400` validation, `401` unauthenticated, `403` forbidden, `404` not found, `409` conflicts (duplicate email, seat already booked, schedule clash).
+Errors use proper status codes: `400` validation, `401` unauthenticated, `402` payment declined, `403` forbidden, `404` not found, `409` conflicts (duplicate email, seat already booked, schedule clash), `410` expired seat hold.
 
-## Booking Flow
+## Booking & Payment Flow
 
 1. User browses movies → opens a movie → picks a show.
-2. Seat map renders rows A+ with booked seats disabled.
-3. User selects up to 10 seats and confirms.
-4. The server atomically reserves the seats (`findOneAndUpdate` with `$nin` + `$push`), then creates the booking — if any seat was taken meanwhile, it returns `409` and the UI refreshes the seat map.
-5. The booking appears under **My Bookings** (upcoming / past & cancelled) and in the admin's **All Bookings** view. Cancelling releases the seats.
+2. Seat map renders rows A+ with booked/held seats disabled.
+3. User selects up to 10 seats and clicks **Proceed to payment**.
+4. The server atomically reserves the seats (`findOneAndUpdate` with `$nin` + `$push`) and creates a **pending** booking with a 5-minute hold — if any seat was taken meanwhile, it returns `409` and the UI refreshes the seat map.
+5. On the payment page the user pays by Card or UPI (simulated — no real money). A countdown shows the remaining hold time.
+   - Success → booking becomes **confirmed** with a transaction ID.
+   - Decline (card ending `0000` or UPI starting `fail@`) → `402`, user can retry.
+   - Hold expires → booking becomes **expired** and seats are released automatically.
+6. Unpaid bookings show a **Pay now** button under **My Bookings**. Confirmed bookings can be cancelled, releasing the seats. Admins see every booking and its payment status under **All Bookings**.
