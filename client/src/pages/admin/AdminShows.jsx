@@ -4,7 +4,16 @@ import AdminNav from '../../components/AdminNav';
 import Modal from '../../components/Modal';
 import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
 
-const emptyForm = { movie: '', date: '', time: '', screen: '', totalSeats: '60', price: '200' };
+const emptyForm = {
+  movie: '',
+  date: '',
+  time: '',
+  screen: '',
+  totalSeats: '60',
+  silver: '180',
+  gold: '250',
+  recliner: '400',
+};
 
 export default function AdminShows() {
   const [shows, setShows] = useState([]);
@@ -53,7 +62,9 @@ export default function AdminShows() {
       time: s.time,
       screen: s.screen,
       totalSeats: String(s.totalSeats),
-      price: String(s.price),
+      silver: String(s.pricing?.silver ?? ''),
+      gold: String(s.pricing?.gold ?? ''),
+      recliner: String(s.pricing?.recliner ?? ''),
     });
     setFormErrors({});
     setModalError('');
@@ -68,8 +79,10 @@ export default function AdminShows() {
     if (!form.screen.trim()) e.screen = 'Screen is required.';
     const seats = Number(form.totalSeats);
     if (!Number.isInteger(seats) || seats < 10 || seats > 260) e.totalSeats = 'Seats must be 10–260.';
-    const price = Number(form.price);
-    if (form.price === '' || isNaN(price) || price < 0) e.price = 'Enter a valid price.';
+    for (const tier of ['silver', 'gold', 'recliner']) {
+      const v = Number(form[tier]);
+      if (form[tier] === '' || isNaN(v) || v < 0) e[tier] = 'Enter a valid price.';
+    }
     setFormErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -79,7 +92,18 @@ export default function AdminShows() {
     setModalError('');
     if (!validate()) return;
     setSaving(true);
-    const payload = { ...form, totalSeats: Number(form.totalSeats), price: Number(form.price) };
+    const payload = {
+      movie: form.movie,
+      date: form.date,
+      time: form.time,
+      screen: form.screen,
+      totalSeats: Number(form.totalSeats),
+      pricing: {
+        silver: Number(form.silver),
+        gold: Number(form.gold),
+        recliner: Number(form.recliner),
+      },
+    };
     try {
       if (editing) {
         await api.put(`/shows/${editing._id}`, payload);
@@ -138,7 +162,7 @@ export default function AdminShows() {
               <th>Time</th>
               <th>Screen</th>
               <th>Seats (avail/total)</th>
-              <th>Price</th>
+              <th>Silver / Gold / Recliner</th>
               <th></th>
             </tr>
           </thead>
@@ -150,7 +174,7 @@ export default function AdminShows() {
                 <td>{s.time}</td>
                 <td>{s.screen}</td>
                 <td>{s.totalSeats - s.bookedSeats.length} / {s.totalSeats}</td>
-                <td>₹{s.price}</td>
+                <td>₹{s.pricing?.silver} / ₹{s.pricing?.gold} / ₹{s.pricing?.recliner}</td>
                 <td className="row-actions">
                   <button className="btn btn-outline btn-sm" onClick={() => openEdit(s)}>Edit</button>
                   <button className="btn btn-danger btn-sm" onClick={() => remove(s)}>Delete</button>
@@ -199,11 +223,23 @@ export default function AdminShows() {
                 {formErrors.totalSeats && <span className="field-error">{formErrors.totalSeats}</span>}
               </label>
             </div>
-            <label>
-              Ticket price (₹)
-              <input type="number" min="0" value={form.price} onChange={set('price')} />
-              {formErrors.price && <span className="field-error">{formErrors.price}</span>}
-            </label>
+            <div className="form-row form-row-3">
+              <label>
+                Silver ₹ (rows A–B)
+                <input type="number" min="0" value={form.silver} onChange={set('silver')} />
+                {formErrors.silver && <span className="field-error">{formErrors.silver}</span>}
+              </label>
+              <label>
+                Gold ₹ (rows C–E)
+                <input type="number" min="0" value={form.gold} onChange={set('gold')} />
+                {formErrors.gold && <span className="field-error">{formErrors.gold}</span>}
+              </label>
+              <label>
+                Recliner ₹ (rows F+)
+                <input type="number" min="0" value={form.recliner} onChange={set('recliner')} />
+                {formErrors.recliner && <span className="field-error">{formErrors.recliner}</span>}
+              </label>
+            </div>
             <button className="btn btn-block" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Add show'}
             </button>

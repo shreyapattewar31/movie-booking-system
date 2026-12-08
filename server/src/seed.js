@@ -88,7 +88,11 @@ const seed = async () => {
         time: times[(m + day) % times.length],
         screen: `Screen ${(m % 3) + 1}`,
         totalSeats: 60 + (m % 3) * 20,
-        price: 150 + m * 25,
+        pricing: {
+          silver: 150 + m * 25,
+          gold: 220 + m * 25,
+          recliner: 370 + m * 25,
+        },
       });
     }
   }

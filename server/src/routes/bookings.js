@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import Booking from '../models/Booking.js';
-import Show, { seatLabelsFor } from '../models/Show.js';
+import Show, { seatLabelsFor, totalForSeats } from '../models/Show.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { expirePendingBookings, HOLD_MINUTES } from '../utils/holds.js';
@@ -59,7 +59,7 @@ router.post(
         user: req.user._id,
         show: show._id,
         seats: uniqueSeats,
-        totalAmount: uniqueSeats.length * show.price,
+        totalAmount: totalForSeats(show, uniqueSeats),
         status: 'pending',
         expiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
       });
@@ -188,6 +188,15 @@ router.patch(
     }
     if (booking.status === 'cancelled' || booking.status === 'expired') {
       return res.status(400).json({ message: `Booking is already ${booking.status}.` });
+    }
+    if (booking.status === 'confirmed' && req.user.role !== 'admin') {
+      const show = await Show.findById(booking.show);
+      const startsAt = new Date(`${show.date}T${show.time}`);
+      if (startsAt.getTime() - Date.now() < 2 * 60 * 60 * 1000) {
+        return res.status(400).json({
+          message: 'Cancellation is closed within 2 hours of showtime.',
+        });
+      }
     }
     booking.status = 'cancelled';
     booking.expiresAt = undefined;

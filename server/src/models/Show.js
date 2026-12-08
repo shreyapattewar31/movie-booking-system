@@ -31,10 +31,10 @@ const showSchema = new mongoose.Schema(
       min: [10, 'A show must have at least 10 seats'],
       max: [260, 'A show can have at most 260 seats (rows A-Z, 10 per row)'],
     },
-    price: {
-      type: Number,
-      required: [true, 'Ticket price is required'],
-      min: [0, 'Price cannot be negative'],
+    pricing: {
+      silver: { type: Number, required: [true, 'Silver price is required'], min: 0 },
+      gold: { type: Number, required: [true, 'Gold price is required'], min: 0 },
+      recliner: { type: Number, required: [true, 'Recliner price is required'], min: 0 },
     },
     bookedSeats: {
       type: [String],
@@ -61,5 +61,23 @@ export const seatLabelsFor = (totalSeats) => {
 showSchema.methods.seatLabels = function () {
   return seatLabelsFor(this.totalSeats);
 };
+
+// Tier policy: rows A–B Silver, C–E Gold, F onwards Recliner.
+export const seatTier = (label) => {
+  const rowIndex = label.charCodeAt(0) - 65;
+  return rowIndex < 2 ? 'silver' : rowIndex < 5 ? 'gold' : 'recliner';
+};
+
+export const seatPricesFor = (show) => {
+  const prices = {};
+  for (const label of seatLabelsFor(show.totalSeats)) {
+    prices[label] = show.pricing[seatTier(label)];
+  }
+  return prices;
+};
+
+// Prices are always derived server-side from seat labels, never from client input.
+export const totalForSeats = (show, seats) =>
+  seats.reduce((sum, label) => sum + show.pricing[seatTier(label)], 0);
 
 export default mongoose.model('Show', showSchema);

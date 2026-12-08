@@ -95,6 +95,7 @@ input, select, textarea {
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-row-3 { grid-template-columns: 1fr 1fr 1fr; }
 .field-error { display: block; color: #ff7b72; font-size: 0.8rem; margin-top: 4px; font-weight: 400; }
 
 /* Auth card */
@@ -254,6 +255,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   transition: background 0.1s;
 }
 .seat:hover:not(:disabled) { border-color: var(--green); color: var(--text); }
+.seat-silver { border-color: #6b7a94; }
+.seat-gold { border-color: var(--gold); color: var(--gold); }
+.seat-recliner { border-color: #b06be0; color: #c99ae8; }
 .seat-selected { background: var(--green); border-color: var(--green); color: #08130c; font-weight: 700; }
 .seat-booked { background: #3a2326; border-color: #5c2b2f; color: #7d5a5e; cursor: not-allowed; }
 .seat-legend { display: flex; gap: 22px; justify-content: center; margin: 18px 0; color: var(--muted); font-size: 0.85rem; }

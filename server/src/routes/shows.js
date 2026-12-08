@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import Show, { seatLabelsFor } from '../models/Show.js';
+import Show, { seatLabelsFor, seatPricesFor, seatTier } from '../models/Show.js';
 import Movie from '../models/Movie.js';
 import Booking from '../models/Booking.js';
 import { protect, adminOnly } from '../middleware/auth.js';
@@ -26,10 +26,16 @@ router.get(
     await expirePendingBookings();
     const show = await Show.findById(req.params.id).populate('movie');
     if (!show) return res.status(404).json({ message: 'Show not found.' });
+    const seatPrices = seatPricesFor(show);
+    const seatTiers = Object.fromEntries(
+      Object.keys(seatPrices).map((label) => [label, seatTier(label)])
+    );
     res.json({
       show,
       seatLabels: show.seatLabels(),
       bookedSeats: show.bookedSeats,
+      seatPrices,
+      seatTiers,
     });
   })
 );
@@ -40,7 +46,7 @@ router.post(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { movie, date, time, screen, totalSeats, price } = req.body;
+    const { movie, date, time, screen, totalSeats, pricing } = req.body;
     const movieDoc = await Movie.findById(movie);
     if (!movieDoc) return res.status(400).json({ message: 'Selected movie does not exist.' });
     const clash = await Show.findOne({ date, time, screen });
@@ -49,7 +55,7 @@ router.post(
         .status(409)
         .json({ message: 'Another show is already scheduled on this screen at the same date/time.' });
     }
-    const show = await Show.create({ movie, date, time, screen, totalSeats, price });
+    const show = await Show.create({ movie, date, time, screen, totalSeats, pricing });
     res.status(201).json({ show: await show.populate('movie') });
   })
 );
@@ -63,7 +69,7 @@ router.put(
     const show = await Show.findById(req.params.id);
     if (!show) return res.status(404).json({ message: 'Show not found.' });
 
-    const { movie, date, time, screen, totalSeats, price } = req.body;
+    const { movie, date, time, screen, totalSeats, pricing } = req.body;
     if (totalSeats !== undefined && totalSeats < show.bookedSeats.length) {
       return res.status(400).json({
         message: `Cannot reduce total seats below already booked seats (${show.bookedSeats.length}).`,
@@ -101,7 +107,13 @@ router.put(
     show.time = newTime;
     show.screen = newScreen;
     if (totalSeats !== undefined) show.totalSeats = totalSeats;
-    if (price !== undefined) show.price = price;
+    if (pricing) {
+      show.pricing = {
+        silver: pricing.silver ?? show.pricing.silver,
+        gold: pricing.gold ?? show.pricing.gold,
+        recliner: pricing.recliner ?? show.pricing.recliner,
+      };
+    }
     await show.save();
     res.json({ show: await show.populate('movie') });
   })

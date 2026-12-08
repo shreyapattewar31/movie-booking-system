@@ -4,6 +4,7 @@ import api, { apiError } from '../api';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
 
 const showDateTime = (b) => new Date(`${b.show.date}T${b.show.time}`);
+const CANCEL_CUTOFF_MS = 2 * 60 * 60 * 1000;
 
 export default function MyBookings() {
   const [bookings, setBookings] = useState([]);
@@ -94,7 +95,8 @@ export default function MyBookings() {
                   Pay now
                 </Link>
               )}
-              {(b.status === 'confirmed' || b.status === 'pending') && showDateTime(b) >= now && (
+              {(b.status === 'pending' ||
+                (b.status === 'confirmed' && showDateTime(b) - now >= CANCEL_CUTOFF_MS)) && (
                 <button
                   className="btn btn-outline btn-sm"
                   disabled={cancellingId === b._id}
@@ -103,6 +105,11 @@ export default function MyBookings() {
                   {cancellingId === b._id ? 'Cancelling…' : 'Cancel'}
                 </button>
               )}
+              {b.status === 'confirmed' &&
+                showDateTime(b) >= now &&
+                showDateTime(b) - now < CANCEL_CUTOFF_MS && (
+                  <span className="muted small">Cancellation closed (&lt;2h to show)</span>
+                )}
             </div>
           </div>
         ))}

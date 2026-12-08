@@ -11,9 +11,10 @@ A full-stack movie ticket booking system built with **MongoDB, Express.js, React
 - Passwords hashed with bcrypt (never stored or returned in plain text)
 - Movie & show CRUD with input validation and meaningful HTTP error codes
 - Interactive seat map (rows A–Z, 10 seats per row) with live availability
+- **Tiered seat pricing** — rows A–B Silver, C–E Gold, F+ Recliner, each with its own price set per show by the admin. Totals are computed **server-side from seat labels**, so prices cannot be tampered with in the browser
 - **Overbooking prevention** via an atomic MongoDB check-and-reserve update — two concurrent requests can never grab the same seat
 - **Simulated payment step** — bookings start as `pending` with a 5-minute seat hold; only a successful payment (Card or UPI form) confirms them. Unpaid holds expire automatically and release the seats
-- Booking cancellation that releases seats back to the pool
+- Booking cancellation that releases seats back to the pool, with a **2-hour cutoff** — confirmed bookings cannot be cancelled within 2 hours of showtime (admins can override)
 - Show scheduling clash detection (same screen + date + time)
 - Loading, empty and error states across every page; client + server form validation
 - Admin booking overview with confirmed-revenue total
@@ -129,11 +130,11 @@ Errors use proper status codes: `400` validation, `401` unauthenticated, `402` p
 ## Booking & Payment Flow
 
 1. User browses movies → opens a movie → picks a show.
-2. Seat map renders rows A+ with booked/held seats disabled.
+2. Seat map renders rows A+ with booked/held seats disabled, colour-coded by tier (Silver / Gold / Recliner) with per-seat prices.
 3. User selects up to 10 seats and clicks **Proceed to payment**.
-4. The server atomically reserves the seats (`findOneAndUpdate` with `$nin` + `$push`) and creates a **pending** booking with a 5-minute hold — if any seat was taken meanwhile, it returns `409` and the UI refreshes the seat map.
+4. The server atomically reserves the seats (`findOneAndUpdate` with `$nin` + `$push`) and creates a **pending** booking with a 5-minute hold. The total is computed on the server from the seat tiers — if any seat was taken meanwhile, it returns `409` and the UI refreshes the seat map.
 5. On the payment page the user pays by Card or UPI (simulated — no real money). A countdown shows the remaining hold time.
    - Success → booking becomes **confirmed** with a transaction ID.
    - Decline (card ending `0000` or UPI starting `fail@`) → `402`, user can retry.
    - Hold expires → booking becomes **expired** and seats are released automatically.
-6. Unpaid bookings show a **Pay now** button under **My Bookings**. Confirmed bookings can be cancelled, releasing the seats. Admins see every booking and its payment status under **All Bookings**.
+6. Unpaid bookings show a **Pay now** button under **My Bookings**. Confirmed bookings can be cancelled (releasing the seats via `$pull`) up to **2 hours before showtime**. Admins see every booking and its payment status under **All Bookings**.

@@ -75,7 +75,7 @@ export default function MovieDetail() {
                     <strong>{s.time}</strong>
                     <span className="muted"> · {s.screen}</span>
                     <div className="muted small">
-                      ₹{s.price} per seat · {available} seats available
+                      from ₹{s.pricing?.silver} per seat · {available} seats available
                     </div>
                   </div>
                   {soldOut ? (

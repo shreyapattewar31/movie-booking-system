@@ -10,6 +10,8 @@ export default function SeatSelection() {
   const navigate = useNavigate();
   const [show, setShow] = useState(null);
   const [seatLabels, setSeatLabels] = useState([]);
+  const [seatPrices, setSeatPrices] = useState({});
+  const [seatTiers, setSeatTiers] = useState({});
   const [booked, setBooked] = useState([]);
   const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,6 +25,8 @@ export default function SeatSelection() {
       const { data } = await api.get(`/shows/${id}`);
       setShow(data.show);
       setSeatLabels(data.seatLabels);
+      setSeatPrices(data.seatPrices || {});
+      setSeatTiers(data.seatTiers || {});
       setBooked(data.bookedSeats);
       setSelected((prev) => prev.filter((s) => !data.bookedSeats.includes(s)));
     } catch (err) {
@@ -84,7 +88,7 @@ export default function SeatSelection() {
         <div>
           <h1>{show.movie.title}</h1>
           <p className="muted">
-            {show.date} · {show.time} · {show.screen} · ₹{show.price} per seat
+            {show.date} · {show.time} · {show.screen} · from ₹{show.pricing?.silver} per seat
           </p>
         </div>
         <Link className="btn btn-outline btn-sm" to={`/movies/${show.movie._id}`}>
@@ -103,13 +107,18 @@ export default function SeatSelection() {
             {labels.map((label) => {
               const isBooked = booked.includes(label);
               const isSelected = selected.includes(label);
+              const tier = seatTiers[label] || 'silver';
               return (
                 <button
                   key={label}
-                  className={`seat ${isBooked ? 'seat-booked' : ''} ${isSelected ? 'seat-selected' : ''}`}
+                  className={`seat seat-${tier} ${isBooked ? 'seat-booked' : ''} ${isSelected ? 'seat-selected' : ''}`}
                   disabled={isBooked}
                   onClick={() => toggleSeat(label)}
-                  title={isBooked ? `${label} — already booked` : label}
+                  title={
+                    isBooked
+                      ? `${label} — already booked`
+                      : `${label} — ${tier} ₹${seatPrices[label] ?? ''}`
+                  }
                 >
                   {label.slice(1)}
                 </button>
@@ -120,7 +129,9 @@ export default function SeatSelection() {
       </div>
 
       <div className="seat-legend">
-        <span><i className="seat" /> Available</span>
+        <span><i className="seat seat-silver" /> Silver ₹{show.pricing?.silver}</span>
+        <span><i className="seat seat-gold" /> Gold ₹{show.pricing?.gold}</span>
+        <span><i className="seat seat-recliner" /> Recliner ₹{show.pricing?.recliner}</span>
         <span><i className="seat seat-selected" /> Selected</span>
         <span><i className="seat seat-booked" /> Booked</span>
       </div>
@@ -132,7 +143,7 @@ export default function SeatSelection() {
           ) : (
             <span>
               {selected.length} seat{selected.length > 1 ? 's' : ''}: <strong>{selected.join(', ')}</strong>
-              {' · '}₹{selected.length * show.price}
+              {' · '}₹{selected.reduce((sum, s) => sum + (seatPrices[s] || 0), 0)}
             </span>
           )}
         </div>
