@@ -1,0 +1,46 @@
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+export default function Navbar() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  return (
+    <header className="navbar">
+      <Link to="/" className="brand">
+        Cine<span>Book</span>
+      </Link>
+      <nav className="nav-links">
+        <NavLink to="/">Movies</NavLink>
+        {user && <NavLink to="/my-bookings">My Bookings</NavLink>}
+        {user?.role === 'admin' && <NavLink to="/admin/movies">Admin</NavLink>}
+      </nav>
+      <div className="nav-auth">
+        {user ? (
+          <>
+            <span className="nav-user">
+              {user.name} {user.role === 'admin' && <em className="badge">admin</em>}
+            </span>
+            <button className="btn btn-outline" onClick={handleLogout}>
+              Logout
+            </button>
+          </>
+        ) : (
+          <>
+            <Link className="btn btn-outline" to="/login">
+              Login
+            </Link>
+            <Link className="btn" to="/register">
+              Register
+            </Link>
+          </>
+        )}
+      </div>
+    </header>
+  );
+}
