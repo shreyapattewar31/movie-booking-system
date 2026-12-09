@@ -7,10 +7,13 @@ import Movies from './pages/Movies';
 import MovieDetail from './pages/MovieDetail';
 import SeatSelection from './pages/SeatSelection';
 import PaymentPage from './pages/PaymentPage';
+import TicketPage from './pages/TicketPage';
 import MyBookings from './pages/MyBookings';
 import AdminMovies from './pages/admin/AdminMovies';
 import AdminShows from './pages/admin/AdminShows';
 import AdminBookings from './pages/admin/AdminBookings';
+import AdminUsers from './pages/admin/AdminUsers';
+import AdminDashboard from './pages/admin/AdminDashboard';
 
 export default function App() {
   return (
@@ -35,6 +38,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <PaymentPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/bookings/:id/ticket"
+            element={
+              <RequireAuth>
+                <TicketPage />
               </RequireAuth>
             }
           />
@@ -70,7 +81,22 @@ export default function App() {
               </RequireAdmin>
             }
           />
-          <Route path="/admin" element={<Navigate to="/admin/movies" replace />} />
+          <Route
+            path="/admin/users"
+            element={
+              <RequireAdmin>
+                <AdminUsers />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <RequireAdmin>
+                <AdminDashboard />
+              </RequireAdmin>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

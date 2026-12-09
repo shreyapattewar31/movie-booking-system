@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { apiError } from '../api';
+import { formatTime } from '../format';
 import { Loader, ErrorMsg } from '../components/Feedback';
+import TicketPass from '../components/TicketPass';
 
 const emptyCard = { number: '4111 1111 1111 1111', name: '', expiry: '12/28', cvv: '123' };
 
@@ -10,6 +12,7 @@ const formatCardNumber = (v) =>
 
 export default function PaymentPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -75,7 +78,10 @@ export default function PaymentPage() {
           ? { method, card: { ...card, number: card.number.replace(/\s+/g, '') } }
           : { method, upiId };
       const { data } = await api.post(`/bookings/${id}/pay`, payload);
-      setBooking(data.booking);
+      navigate(`/bookings/${id}/ticket`, {
+        replace: true,
+        state: { booking: data.booking, emailSent: data.emailSent },
+      });
     } catch (err) {
       setPayError(apiError(err));
       if (err.response?.status === 410) {
@@ -93,19 +99,13 @@ export default function PaymentPage() {
 
   if (booking.status === 'confirmed') {
     return (
-      <div className="auth-card success-card">
-        <h2>Payment successful</h2>
-        <p>
-          <strong>{show.movie?.title}</strong> — {show.date} at {show.time}, {show.screen}
-        </p>
-        <p>
-          Seats: <strong>{booking.seats.join(', ')}</strong>
-        </p>
-        <p>
-          Paid: <strong>₹{booking.totalAmount}</strong> via {booking.payment?.method?.toUpperCase()}
-        </p>
-        <p className="muted small">Transaction ID: {booking.payment?.transactionId}</p>
-        <div className="btn-row">
+      <div className="ticket-page">
+        <div className="ticket-banner">
+          <h2>Booking Confirmed!</h2>
+          <p className="muted">Present this ticket QR code at the theatre entrance.</p>
+        </div>
+        <TicketPass booking={booking} />
+        <div className="btn-row no-print">
           <Link className="btn" to="/my-bookings">View my bookings</Link>
           <Link className="btn btn-outline" to="/">Browse more movies</Link>
         </div>
@@ -137,8 +137,26 @@ export default function PaymentPage() {
         <div className="order-summary">
           <h3>Order summary</h3>
           <p><strong>{show.movie?.title}</strong></p>
-          <p className="muted">{show.date} · {show.time} · {show.screen}</p>
+          <p className="muted">{show.date} · {formatTime(show.time)} · {show.screen}</p>
           <p>Seats: <strong>{booking.seats.join(', ')}</strong></p>
+          {booking.priceBreakdown?.items?.length > 0 && (
+            <div className="order-breakdown">
+              {booking.priceBreakdown.items.map((item) => (
+                <div key={item.tier} className="order-line muted small">
+                  <span>{item.count}× {item.label} @ ₹{item.unitPrice}</span>
+                  <span>₹{item.total}</span>
+                </div>
+              ))}
+              <div className="order-line muted small">
+                <span>Subtotal</span>
+                <span>₹{booking.priceBreakdown.subtotal}</span>
+              </div>
+              <div className="order-line muted small">
+                <span>Convenience Fee</span>
+                <span>₹{booking.priceBreakdown.convenienceFee}</span>
+              </div>
+            </div>
+          )}
           <p className="order-total">Total: ₹{booking.totalAmount}</p>
           {secondsLeft !== null && (
             <p className={`hold-timer ${secondsLeft < 60 ? 'hold-timer-low' : ''}`}>
@@ -217,7 +235,7 @@ export default function PaymentPage() {
             </button>
           </form>
 
-          <div className="demo-creds">
+          <div className="hint-box">
             <strong>Demo payment — no real money is charged.</strong>
             <span>Any valid-looking card/UPI succeeds.</span>
             <span>Card ending 0000 or UPI starting fail@ simulates a decline.</span>

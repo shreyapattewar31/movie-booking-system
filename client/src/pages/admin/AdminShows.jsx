@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { apiError } from '../../api';
+import { formatTime } from '../../format';
 import AdminNav from '../../components/AdminNav';
 import Modal from '../../components/Modal';
 import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
@@ -120,7 +121,7 @@ export default function AdminShows() {
   };
 
   const remove = async (s) => {
-    if (!window.confirm(`Delete the ${s.time} show of "${s.movie?.title}" on ${s.date}?`)) return;
+    if (!window.confirm(`Delete the ${formatTime(s.time)} show of "${s.movie?.title}" on ${s.date}?`)) return;
     setError('');
     try {
       await api.delete(`/shows/${s._id}`);
@@ -171,7 +172,7 @@ export default function AdminShows() {
               <tr key={s._id}>
                 <td>{s.movie?.title || '—'}</td>
                 <td>{s.date}</td>
-                <td>{s.time}</td>
+                <td>{formatTime(s.time)}</td>
                 <td>{s.screen}</td>
                 <td>{s.totalSeats - s.bookedSeats.length} / {s.totalSeats}</td>
                 <td>₹{s.pricing?.silver} / ₹{s.pricing?.gold} / ₹{s.pricing?.recliner}</td>

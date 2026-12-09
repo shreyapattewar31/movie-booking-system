@@ -1,23 +1,44 @@
 import 'dotenv/config';
+
+const PLACEHOLDER_SECRET = 'change_this_to_a_long_random_secret';
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET === PLACEHOLDER_SECRET) {
+  console.error(
+    'FATAL: JWT_SECRET is not set or is still the placeholder value. ' +
+    'Set a strong random secret in your .env file before starting the server.'
+  );
+  process.exit(1);
+}
+
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import mongoSanitize from 'express-mongo-sanitize';
 import connectDB from './config/db.js';
 import authRoutes from './routes/auth.js';
 import movieRoutes from './routes/movies.js';
 import showRoutes from './routes/shows.js';
 import bookingRoutes from './routes/bookings.js';
+import userRoutes from './routes/users.js';
+import adminRoutes from './routes/admin.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 const app = express();
 
-app.use(cors());
+app.use(helmet());
+app.use(cors({
+  origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  credentials: true,
+}));
 app.use(express.json());
+app.use(mongoSanitize());
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/movies', movieRoutes);
 app.use('/api/shows', showRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
@@ -25,5 +46,16 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 connectDB().then(() => {
-  app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+  const server = app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${PORT} is already in use — another copy of this server is still running.\n` +
+        `Windows: netstat -ano | findstr :${PORT}   then   taskkill /PID <pid> /F\n` +
+        `Or set a different PORT in server/.env.`
+      );
+      process.exit(1);
+    }
+    throw err;
+  });
 });

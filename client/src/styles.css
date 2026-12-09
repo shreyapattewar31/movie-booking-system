@@ -46,7 +46,7 @@ h3 { margin: 0 0 4px; }
   top: 0;
   z-index: 50;
 }
-.brand { font-size: 1.35rem; font-weight: 800; color: var(--text); letter-spacing: 0.5px; }
+.brand { font-size: 1.35rem; font-weight: 800; color: var(--text); letter-spacing: 0.5px; white-space: nowrap; }
 .brand span { color: var(--accent); }
 .brand:hover { text-decoration: none; }
 .nav-links { display: flex; gap: 16px; flex: 1; }
@@ -82,6 +82,23 @@ h3 { margin: 0 0 4px; }
 
 /* Forms */
 form label { display: block; margin-bottom: 14px; font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+.password-wrap { position: relative; }
+.password-wrap input { padding-right: 42px; }
+.password-toggle {
+  position: absolute;
+  right: 6px;
+  top: calc(50% + 3px);
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.password-toggle:hover { color: var(--text); }
 input, select, textarea {
   width: 100%;
   margin-top: 6px;
@@ -107,7 +124,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   border-radius: 14px;
   padding: 28px;
 }
-.demo-creds {
+.hint-box {
   margin-top: 18px;
   padding: 12px;
   background: var(--surface-2);
@@ -156,6 +173,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
 .movie-card-body { padding: 12px 14px 16px; }
 .movie-card-body h3 { font-size: 1rem; }
 .movie-card-body p { margin: 2px 0; font-size: 0.83rem; }
+.movie-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.movie-card-rating { font-size: 0.82rem; font-weight: 700; color: var(--gold); }
 .poster { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; }
 .poster-fallback {
   display: flex; align-items: center; justify-content: center;
@@ -164,9 +183,73 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
 }
 .poster-lg { width: 220px; border-radius: 14px; flex-shrink: 0; }
 
+/* Explore filters */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.filter-dropdown { position: relative; }
+.filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.filter-btn:hover { background: var(--surface-2); border-color: var(--muted); }
+.filter-btn.active { border-color: var(--accent); background: rgba(229, 9, 20, 0.14); color: #fff; }
+.filter-caret { font-size: 0.75rem; color: var(--muted); }
+.filter-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  min-width: 280px;
+  max-width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.filter-panel-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.filter-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter-chip {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.filter-chip:hover { border-color: var(--accent); }
+.filter-chip.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+
 /* Movie detail */
 .movie-detail { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
-.description { max-width: 640px; line-height: 1.6; color: var(--muted); }
+.movie-detail-info { flex: 1; min-width: 260px; }
+.about-heading { margin: 18px 0 6px; font-size: 1.05rem; color: var(--text); }
+.description { max-width: 640px; line-height: 1.6; color: var(--muted); margin-top: 0; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip {
   background: var(--surface-2);
@@ -176,6 +259,39 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   font-size: 0.82rem;
   color: var(--text);
 }
+.chip-rating { color: var(--gold); border-color: rgba(245, 197, 24, 0.4); font-weight: 600; }
+.rating-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-width: 540px;
+}
+.rating-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.rating-scale { display: flex; gap: 6px; flex-wrap: wrap; }
+.rating-pill {
+  width: 36px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.1s;
+}
+.rating-pill:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); transform: translateY(-1px); }
+.rating-pill.selected { background: var(--gold); border-color: var(--gold); color: #12161f; }
+.rating-pill:disabled { opacity: 0.55; cursor: not-allowed; }
 .show-day { margin-bottom: 18px; }
 .show-day h3 { color: var(--gold); font-size: 0.95rem; margin-bottom: 8px; }
 .show-list { display: flex; flex-direction: column; gap: 8px; }
@@ -185,7 +301,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px 16px;
+  gap: 12px;
 }
+.show-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 
 /* Badges */
 .badge {
@@ -212,6 +330,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   padding: 20px 22px;
 }
 .order-summary p { margin: 6px 0; }
+.order-breakdown {
+  margin: 12px 0 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.order-line { display: flex; justify-content: space-between; gap: 10px; }
 .order-total { font-size: 1.15rem; font-weight: 700; margin-top: 12px !important; }
 .hold-timer {
   margin-top: 14px !important;
@@ -264,7 +392,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
 .seat-legend span { display: flex; align-items: center; gap: 7px; }
 .seat-legend .seat { cursor: default; }
 .booking-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -272,6 +400,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   position: sticky;
   bottom: 12px;
 }
+.checkout-summary { display: flex; flex-direction: column; gap: 4px; }
+.breakdown-lines { display: flex; flex-direction: column; gap: 2px; }
+.checkout-grand { margin-top: 4px; font-size: 1.02rem; color: var(--gold); }
 
 /* Bookings */
 .tabs { display: flex; gap: 8px; }
@@ -337,6 +468,142 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
 .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .modal-close { background: none; border: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; line-height: 1; }
 .modal-close:hover { color: var(--text); }
+
+/* E-Ticket & QR */
+.ticket-page { max-width: 640px; margin: 24px auto; }
+.ticket-banner { text-align: center; margin-bottom: 18px; }
+.ticket-email-notice {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.ticket-email-sent {
+  background: rgba(46, 204, 113, 0.1);
+  border-color: rgba(46, 204, 113, 0.45);
+  color: #a6f3c5;
+}
+.ticket-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 22px;
+}
+.modal .ticket-card { padding: 0; border: none; background: transparent; }
+.ticket-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ticket-brand { display: block; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.ticket-brand span { color: var(--accent); }
+.ticket-divider {
+  position: relative;
+  border-top: 2px dashed var(--border);
+  margin: 18px 0;
+}
+.ticket-notch {
+  position: absolute;
+  top: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.ticket-notch-left { left: -31px; }
+.ticket-notch-right { right: -31px; }
+.modal .ticket-notch { display: none; }
+.ticket-body { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.ticket-details { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 210px; }
+.ticket-field { display: flex; flex-direction: column; gap: 2px; }
+.ticket-label { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.ticket-seats { color: var(--gold); font-size: 1.08rem; }
+.ticket-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 1px; color: var(--text); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+.ticket-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.ticket-qr-frame {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 8px;
+  display: inline-flex;
+}
+.ticket-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.ticket-modal-footer { margin-top: 14px; text-align: right; }
+.ticket-verify-info p { margin: 8px 0; }
+
+/* Pagination & Analytics */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 22px;
+}
+.analytics-wrap { display: flex; flex-direction: column; gap: 20px; }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); font-weight: 700; }
+.kpi-value { font-size: 1.45rem; font-weight: 800; color: var(--text); }
+.kpi-gold { color: var(--gold); }
+.kpi-green { color: var(--green); }
+.top-movies-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+}
+.top-movies-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.top-movies-head h2 { margin: 0; }
+.bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+  border-radius: 999px;
+}
+
+@media print {
+  .navbar, .no-print { display: none !important; }
+  body { background: #fff; color: #000; }
+  .ticket-card { border: 1px solid #ccc; background: #fff; color: #000; }
+  .ticket-notch { background: #fff; border-color: #ccc; }
+  .muted, .ticket-label { color: #555; }
+  .ticket-seats, .ticket-code { color: #000; }
+}
 
 @media (max-width: 640px) {
   .navbar { flex-wrap: wrap; gap: 10px; }

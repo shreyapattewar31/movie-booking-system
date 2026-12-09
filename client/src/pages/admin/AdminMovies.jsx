@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import api, { apiError } from '../../api';
 import AdminNav from '../../components/AdminNav';
 import Modal from '../../components/Modal';
+import Pagination from '../../components/Pagination';
 import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
 
 const emptyForm = { title: '', genre: '', duration: '', language: '', description: '', posterUrl: '' };
 
 export default function AdminMovies() {
   const [movies, setMovies] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -17,12 +20,13 @@ export default function AdminMovies() {
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
 
-  const load = async () => {
+  const load = async (targetPage = page) => {
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get('/movies');
+      const { data } = await api.get('/movies', { params: { page: targetPage, limit: 10 } });
       setMovies(data.movies);
+      setPagination(data.pagination || null);
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -31,8 +35,8 @@ export default function AdminMovies() {
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    load(page);
+  }, [page]);
 
   const openAdd = () => {
     setEditing(null);
@@ -111,7 +115,7 @@ export default function AdminMovies() {
         <button className="btn" onClick={openAdd}>+ Add movie</button>
       </div>
       {loading && <Loader label="Loading movies…" />}
-      {error && <ErrorMsg message={error} onRetry={load} />}
+      {error && <ErrorMsg message={error} onRetry={() => load(page)} />}
       {!loading && movies.length === 0 && <Empty message="No movies yet. Add the first one." />}
       {movies.length > 0 && (
         <table className="table">
@@ -140,6 +144,8 @@ export default function AdminMovies() {
           </tbody>
         </table>
       )}
+
+      {!loading && !error && <Pagination pagination={pagination} onPageChange={setPage} />}
 
       {modalOpen && (
         <Modal title={editing ? 'Edit movie' : 'Add movie'} onClose={() => setModalOpen(false)}>

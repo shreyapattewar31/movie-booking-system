@@ -37,8 +37,47 @@ const movieSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    ratings: [
+      {
+        user: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+          required: true,
+        },
+        score: {
+          type: Number,
+          required: true,
+          min: 1,
+          max: 10,
+        },
+        updatedAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
   },
   { timestamps: true }
 );
+
+export const formatMovie = (movieDoc, userId = null) => {
+  const obj = typeof movieDoc.toObject === 'function' ? movieDoc.toObject() : { ...movieDoc };
+  const ratings = Array.isArray(obj.ratings) ? obj.ratings : [];
+  const ratingCount = ratings.length;
+  const averageRating = ratingCount
+    ? Math.round((ratings.reduce((sum, r) => sum + r.score, 0) / ratingCount) * 10) / 10
+    : null;
+  const userEntry = userId
+    ? ratings.find((r) => String(r.user) === String(userId))
+    : null;
+
+  delete obj.ratings;
+  return {
+    ...obj,
+    averageRating,
+    ratingCount,
+    userRating: userEntry ? userEntry.score : null,
+  };
+};
 
 export default mongoose.model('Movie', movieSchema);

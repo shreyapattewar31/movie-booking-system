@@ -1,24 +1,36 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { apiError } from '../api';
+import { formatTime } from '../format';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
+import Modal from '../components/Modal';
+import TicketPass from '../components/TicketPass';
+import Pagination from '../components/Pagination';
 
-const showDateTime = (b) => new Date(`${b.show.date}T${b.show.time}`);
+const showDateTime = (b) => (b.show?.date && b.show?.time ? new Date(`${b.show.date}T${b.show.time}`) : new Date(0));
 const CANCEL_CUTOFF_MS = 2 * 60 * 60 * 1000;
 
 export default function MyBookings() {
   const [bookings, setBookings] = useState([]);
+  const [counts, setCounts] = useState({ upcoming: 0, history: 0 });
+  const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('upcoming');
+  const [page, setPage] = useState(1);
   const [cancellingId, setCancellingId] = useState(null);
+  const [ticketBooking, setTicketBooking] = useState(null);
 
-  const load = async () => {
+  const load = async (targetTab = tab, targetPage = page) => {
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get('/bookings/my');
+      const { data } = await api.get('/bookings/my', {
+        params: { tab: targetTab, page: targetPage, limit: 10 },
+      });
       setBookings(data.bookings);
+      if (data.counts) setCounts(data.counts);
+      setPagination(data.pagination || null);
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -27,8 +39,8 @@ export default function MyBookings() {
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    load(tab, page);
+  }, [tab, page]);
 
   const cancel = async (id) => {
     if (!window.confirm('Cancel this booking? The seats will be released.')) return;
@@ -36,7 +48,7 @@ export default function MyBookings() {
     setError('');
     try {
       await api.patch(`/bookings/${id}/cancel`);
-      await load();
+      await load(tab, page);
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -45,43 +57,60 @@ export default function MyBookings() {
   };
 
   const now = new Date();
-  const upcoming = bookings.filter(
-    (b) => (b.status === 'confirmed' || b.status === 'pending') && showDateTime(b) >= now
-  );
-  const rest = bookings.filter((b) => !upcoming.includes(b));
-  const list = tab === 'upcoming' ? upcoming : rest;
 
   return (
     <section>
       <div className="page-head">
         <h1>My Bookings</h1>
         <div className="tabs">
-          <button className={tab === 'upcoming' ? 'tab active' : 'tab'} onClick={() => setTab('upcoming')}>
-            Upcoming ({upcoming.length})
+          <button
+            className={tab === 'upcoming' ? 'tab active' : 'tab'}
+            onClick={() => {
+              setTab('upcoming');
+              setPage(1);
+            }}
+          >
+            Upcoming ({counts.upcoming})
           </button>
-          <button className={tab === 'history' ? 'tab active' : 'tab'} onClick={() => setTab('history')}>
-            Past &amp; cancelled ({rest.length})
+          <button
+            className={tab === 'history' ? 'tab active' : 'tab'}
+            onClick={() => {
+              setTab('history');
+              setPage(1);
+            }}
+          >
+            Past &amp; cancelled ({counts.history})
           </button>
         </div>
       </div>
       {loading && <Loader label="Loading bookings…" />}
-      {error && <ErrorMsg message={error} onRetry={load} />}
-      {!loading && list.length === 0 && (
+      {error && <ErrorMsg message={error} onRetry={() => load(tab, page)} />}
+      {!loading && bookings.length === 0 && (
         <Empty message={tab === 'upcoming' ? 'No upcoming bookings. Go book some tickets!' : 'Nothing here yet.'} />
       )}
       <div className="booking-list">
-        {list.map((b) => (
+        {bookings.map((b) => (
           <div key={b._id} className="booking-card">
             <div className="booking-info">
               <h3>
-                <Link to={`/movies/${b.show.movie?._id}`}>{b.show.movie?.title || 'Movie removed'}</Link>
+                <Link to={`/movies/${b.show?.movie?._id}`}>{b.show?.movie?.title || b.movieTitle || 'Movie removed'}</Link>
               </h3>
               <p className="muted">
-                {b.show.date} · {b.show.time} · {b.show.screen}
+                {b.show ? `${b.show.date} · ${formatTime(b.show.time)} · ${b.show.screen}` : `${b.showDate || ''} ${b.showTime ? formatTime(b.showTime) : ''}`}
               </p>
               <p>
                 Seats: <strong>{b.seats.join(', ')}</strong> · ₹{b.totalAmount}
+                {b.priceBreakdown?.subtotal !== undefined && (
+                  <span className="muted small">
+                    {' '}(₹{b.priceBreakdown.subtotal} + ₹{b.priceBreakdown.convenienceFee} fee)
+                  </span>
+                )}
               </p>
+              {b.ticketCode && (
+                <p className="muted small">
+                  Ticket Code: <strong>{b.ticketCode}</strong>
+                </p>
+              )}
               <p className="muted small">
                 Booked on {new Date(b.createdAt).toLocaleString()}
               </p>
@@ -90,6 +119,11 @@ export default function MyBookings() {
               <span className={`badge badge-${{ confirmed: 'success', pending: 'warning' }[b.status] || 'danger'}`}>
                 {b.status === 'pending' ? 'awaiting payment' : b.status}
               </span>
+              {b.status === 'confirmed' && (
+                <button className="btn btn-sm" onClick={() => setTicketBooking(b)}>
+                  View Ticket / QR
+                </button>
+              )}
               {b.status === 'pending' && (
                 <Link className="btn btn-sm" to={`/bookings/${b._id}/pay`}>
                   Pay now
@@ -114,6 +148,19 @@ export default function MyBookings() {
           </div>
         ))}
       </div>
+
+      {!loading && !error && <Pagination pagination={pagination} onPageChange={setPage} />}
+
+      {ticketBooking && (
+        <Modal title="Movie Ticket" onClose={() => setTicketBooking(null)}>
+          <TicketPass booking={ticketBooking} />
+          <div className="ticket-modal-footer no-print">
+            <Link className="small" to={`/bookings/${ticketBooking._id}/ticket`}>
+              Open full ticket page →
+            </Link>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

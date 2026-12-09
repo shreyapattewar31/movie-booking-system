@@ -1,12 +1,23 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import Booking from '../models/Booking.js';
-import Show, { seatLabelsFor, totalForSeats } from '../models/Show.js';
+import Booking, { generateTicketCode } from '../models/Booking.js';
+import Show, {
+  seatLabelsFor,
+  calculatePriceBreakdown,
+  hasStarted,
+  showStartsAt,
+} from '../models/Show.js';
+import User from '../models/User.js';
+import Movie from '../models/Movie.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { expirePendingBookings, HOLD_MINUTES } from '../utils/holds.js';
+import { sendTicketEmail } from '../utils/sendTicketEmail.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 const router = Router();
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const populateBooking = [
   { path: 'show', populate: { path: 'movie' } },
@@ -31,8 +42,11 @@ router.post(
       return res.status(400).json({ message: 'Duplicate seats in selection.' });
     }
 
-    const show = await Show.findById(showId);
+    const show = await Show.findById(showId).populate('movie', 'title');
     if (!show) return res.status(404).json({ message: 'Show not found.' });
+    if (hasStarted(show)) {
+      return res.status(400).json({ message: 'This show has already started. Booking is closed.' });
+    }
 
     const validLabels = new Set(seatLabelsFor(show.totalSeats));
     const invalid = uniqueSeats.filter((s) => !validLabels.has(s));
@@ -55,11 +69,18 @@ router.post(
     }
 
     try {
+      const priceBreakdown = calculatePriceBreakdown(show, uniqueSeats);
       const booking = await Booking.create({
         user: req.user._id,
         show: show._id,
+        ticketCode: generateTicketCode(),
+        movieTitle: show.movie?.title || '',
+        screen: show.screen || '',
+        showDate: show.date || '',
+        showTime: show.time || '',
         seats: uniqueSeats,
-        totalAmount: totalForSeats(show, uniqueSeats),
+        totalAmount: priceBreakdown.grandTotal,
+        priceBreakdown,
         status: 'pending',
         expiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
       });
@@ -72,30 +93,102 @@ router.post(
   })
 );
 
-// GET /api/bookings/my — the logged-in user's booking history
+// GET /api/bookings/my — the logged-in user's booking history (with optional tab & pagination)
 router.get(
   '/my',
   protect,
   asyncHandler(async (req, res) => {
     await expirePendingBookings();
-    const bookings = await Booking.find({ user: req.user._id })
+    const { tab } = req.query;
+    const paging = parsePagination(req.query, 10);
+    const allBookings = await Booking.find({ user: req.user._id })
       .populate(populateBooking)
       .sort({ createdAt: -1 });
-    res.json({ bookings });
+
+    const now = Date.now();
+    const isUpcoming = (b) =>
+      (b.status === 'confirmed' || b.status === 'pending') &&
+      b.show?.date &&
+      b.show?.time &&
+      showStartsAt(b.show).getTime() >= now;
+
+    const upcoming = allBookings.filter(isUpcoming);
+    const history = allBookings.filter((b) => !isUpcoming(b));
+
+    const source = tab === 'upcoming' ? upcoming : tab === 'history' ? history : allBookings;
+    const counts = { upcoming: upcoming.length, history: history.length, total: allBookings.length };
+
+    if (!paging) {
+      return res.json({
+        bookings: source,
+        counts,
+        pagination: buildPaginationMeta(1, Math.max(1, source.length), source.length),
+      });
+    }
+
+    const sliced = source.slice(paging.skip, paging.skip + paging.limit);
+    res.json({
+      bookings: sliced,
+      counts,
+      pagination: buildPaginationMeta(paging.page, paging.limit, source.length),
+    });
   })
 );
 
-// GET /api/bookings — admin: all bookings across the system
+// GET /api/bookings — admin: all bookings across the system (searchable, filterable, paginated)
 router.get(
   '/',
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
     await expirePendingBookings();
-    const bookings = await Booking.find()
-      .populate(populateBooking)
-      .sort({ createdAt: -1 });
-    res.json({ bookings });
+    const { search, status } = req.query;
+    const filter = {};
+
+    if (status && status !== 'all') {
+      filter.status = status;
+    }
+
+    if (search && search.trim()) {
+      const rx = new RegExp(escapeRegex(search.trim()), 'i');
+      const [matchingUsers, matchingMovies] = await Promise.all([
+        User.find({ $or: [{ name: rx }, { email: rx }] }).select('_id'),
+        Movie.find({ title: rx }).select('_id'),
+      ]);
+      const matchingShows = matchingMovies.length
+        ? await Show.find({ movie: { $in: matchingMovies.map((m) => m._id) } }).select('_id')
+        : [];
+
+      filter.$or = [
+        { ticketCode: rx },
+        { movieTitle: rx },
+        { user: { $in: matchingUsers.map((u) => u._id) } },
+        { show: { $in: matchingShows.map((s) => s._id) } },
+      ];
+    }
+
+    const paging = parsePagination(req.query, 10);
+    if (!paging) {
+      const bookings = await Booking.find(filter).populate(populateBooking).sort({ createdAt: -1 });
+      return res.json({
+        bookings,
+        pagination: buildPaginationMeta(1, Math.max(1, bookings.length), bookings.length),
+      });
+    }
+
+    const [total, bookings] = await Promise.all([
+      Booking.countDocuments(filter),
+      Booking.find(filter)
+        .populate(populateBooking)
+        .sort({ createdAt: -1 })
+        .skip(paging.skip)
+        .limit(paging.limit),
+    ]);
+
+    res.json({
+      bookings,
+      pagination: buildPaginationMeta(paging.page, paging.limit, total),
+    });
   })
 );
 
@@ -165,6 +258,9 @@ router.post(
     }
 
     booking.status = 'confirmed';
+    if (!booking.ticketCode) {
+      booking.ticketCode = generateTicketCode();
+    }
     booking.payment = {
       method: req.body.method,
       transactionId: `TXN${crypto.randomBytes(6).toString('hex').toUpperCase()}`,
@@ -172,7 +268,57 @@ router.post(
     };
     booking.expiresAt = undefined;
     await booking.save();
-    res.json({ booking: await booking.populate(populateBooking) });
+
+    const populated = await booking.populate(populateBooking);
+    // Backfill snapshot fields if booking was created before snapshot fields existed.
+    if (!populated.movieTitle && populated.show) {
+      populated.movieTitle = populated.show.movie?.title || '';
+      populated.screen = populated.show.screen || '';
+      populated.showDate = populated.show.date || '';
+      populated.showTime = populated.show.time || '';
+      await populated.save();
+    }
+
+    const emailResult = await sendTicketEmail(populated);
+    if (emailResult.sent) {
+      populated.emailSentAt = new Date();
+      await populated.save();
+    }
+    res.json({ booking: populated, emailSent: emailResult.sent });
+  })
+);
+
+// POST /api/bookings/:id/send-email — admin manually sends/resends ticket email to user
+router.post(
+  '/:id/send-email',
+  protect,
+  adminOnly,
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findById(req.params.id).populate(populateBooking);
+    if (!booking) return res.status(404).json({ message: 'Booking not found.' });
+    if (booking.status !== 'confirmed') {
+      return res.status(400).json({ message: 'Only confirmed bookings can be emailed as tickets.' });
+    }
+    if (!booking.ticketCode) {
+      booking.ticketCode = generateTicketCode();
+      await booking.save();
+    }
+
+    const emailResult = await sendTicketEmail(booking);
+    if (!emailResult.sent) {
+      return res.status(502).json({
+        message: emailResult.reason || 'Failed to send ticket email.',
+        emailSent: false,
+      });
+    }
+
+    booking.emailSentAt = new Date();
+    await booking.save();
+    res.json({
+      booking,
+      emailSent: true,
+      message: `Ticket sent to ${booking.user?.email}`,
+    });
   })
 );
 
@@ -189,9 +335,14 @@ router.patch(
     if (booking.status === 'cancelled' || booking.status === 'expired') {
       return res.status(400).json({ message: `Booking is already ${booking.status}.` });
     }
+    const show = await Show.findById(booking.show);
+    if (!show || hasStarted(show)) {
+      return res.status(400).json({
+        message: 'Cannot cancel a booking for a show that has already started.',
+      });
+    }
     if (booking.status === 'confirmed' && req.user.role !== 'admin') {
-      const show = await Show.findById(booking.show);
-      const startsAt = new Date(`${show.date}T${show.time}`);
+      const startsAt = showStartsAt(show);
       if (startsAt.getTime() - Date.now() < 2 * 60 * 60 * 1000) {
         return res.status(400).json({
           message: 'Cancellation is closed within 2 hours of showtime.',

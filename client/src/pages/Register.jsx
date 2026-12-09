@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiError } from '../api';
 import { ErrorMsg } from '../components/Feedback';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Register() {
   const { register } = useAuth();
@@ -12,7 +13,6 @@ export default function Register() {
     email: '',
     password: '',
     confirm: '',
-    role: 'user',
   });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -38,7 +38,6 @@ export default function Register() {
         name: form.name,
         email: form.email,
         password: form.password,
-        role: form.role,
       });
       navigate(user.role === 'admin' ? '/admin/movies' : '/', { replace: true });
     } catch (err) {
@@ -68,20 +67,13 @@ export default function Register() {
         </label>
         <label>
           Password
-          <input type="password" value={form.password} onChange={set('password')} placeholder="Min 6 characters" />
+          <PasswordInput value={form.password} onChange={set('password')} placeholder="Min 6 characters" autoComplete="new-password" />
           {errors.password && <span className="field-error">{errors.password}</span>}
         </label>
         <label>
           Confirm password
-          <input type="password" value={form.confirm} onChange={set('confirm')} />
+          <PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" />
           {errors.confirm && <span className="field-error">{errors.confirm}</span>}
-        </label>
-        <label>
-          Account type
-          <select value={form.role} onChange={set('role')}>
-            <option value="user">User — browse &amp; book tickets</option>
-            <option value="admin">Admin — manage movies &amp; shows</option>
-          </select>
         </label>
         <button className="btn btn-block" disabled={loading}>
           {loading ? 'Creating account…' : 'Register'}

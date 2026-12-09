@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiError } from '../api';
 import { ErrorMsg } from '../components/Feedback';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
   const { login } = useAuth();
@@ -29,7 +30,7 @@ export default function Login() {
     try {
       const user = await login(form.email, form.password);
       const from = location.state?.from;
-      navigate(from || (user.role === 'admin' ? '/admin/movies' : '/'), { replace: true });
+      navigate(from || (user.role === 'admin' ? '/admin' : '/'), { replace: true });
     } catch (err) {
       setServerError(apiError(err));
     } finally {
@@ -55,11 +56,11 @@ export default function Login() {
         </label>
         <label>
           Password
-          <input
-            type="password"
+          <PasswordInput
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             placeholder="••••••••"
+            autoComplete="current-password"
           />
           {errors.password && <span className="field-error">{errors.password}</span>}
         </label>
@@ -70,11 +71,6 @@ export default function Login() {
       <p className="muted">
         No account? <Link to="/register">Register</Link>
       </p>
-      <div className="demo-creds">
-        <strong>Demo accounts</strong>
-        <span>Admin: admin@movie.com / admin123</span>
-        <span>User: user@movie.com / user123</span>
-      </div>
     </div>
   );
 }

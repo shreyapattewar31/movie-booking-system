@@ -13,12 +13,12 @@ export default function Navbar() {
   return (
     <header className="navbar">
       <Link to="/" className="brand">
-        Cine<span>Book</span>
+        Movie <span>Booking</span> System
       </Link>
       <nav className="nav-links">
         <NavLink to="/">Movies</NavLink>
         {user && <NavLink to="/my-bookings">My Bookings</NavLink>}
-        {user?.role === 'admin' && <NavLink to="/admin/movies">Admin</NavLink>}
+        {user?.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="nav-auth">
         {user ? (

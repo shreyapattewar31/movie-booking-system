@@ -62,6 +62,14 @@ showSchema.methods.seatLabels = function () {
   return seatLabelsFor(this.totalSeats);
 };
 
+export const CONVENIENCE_FEE_RATE = 0.05;
+
+export const TIER_LABELS = {
+  silver: 'Silver',
+  gold: 'Gold',
+  recliner: 'Recliner',
+};
+
 // Tier policy: rows A–B Silver, C–E Gold, F onwards Recliner.
 export const seatTier = (label) => {
   const rowIndex = label.charCodeAt(0) - 65;
@@ -77,7 +85,33 @@ export const seatPricesFor = (show) => {
 };
 
 // Prices are always derived server-side from seat labels, never from client input.
-export const totalForSeats = (show, seats) =>
-  seats.reduce((sum, label) => sum + show.pricing[seatTier(label)], 0);
+export const calculatePriceBreakdown = (show, seats) => {
+  const grouped = new Map();
+  for (const label of seats) {
+    const tier = seatTier(label);
+    const unitPrice = show.pricing[tier];
+    const current = grouped.get(tier) || {
+      tier,
+      label: TIER_LABELS[tier] || tier,
+      count: 0,
+      unitPrice,
+      total: 0,
+    };
+    current.count += 1;
+    current.total += unitPrice;
+    grouped.set(tier, current);
+  }
+  const items = Array.from(grouped.values());
+  const subtotal = items.reduce((sum, item) => sum + item.total, 0);
+  const convenienceFee = Math.round(subtotal * CONVENIENCE_FEE_RATE);
+  const grandTotal = subtotal + convenienceFee;
+  return { items, subtotal, convenienceFee, grandTotal };
+};
+
+export const totalForSeats = (show, seats) => calculatePriceBreakdown(show, seats).grandTotal;
+
+export const showStartsAt = (show) => new Date(`${show.date}T${show.time}`);
+
+export const hasStarted = (show) => showStartsAt(show).getTime() <= Date.now();
 
 export default mongoose.model('Show', showSchema);

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import Show, { seatLabelsFor, seatPricesFor, seatTier } from '../models/Show.js';
+import Show, { seatLabelsFor, seatPricesFor, seatTier, CONVENIENCE_FEE_RATE } from '../models/Show.js';
 import Movie from '../models/Movie.js';
 import Booking from '../models/Booking.js';
 import { protect, adminOnly } from '../middleware/auth.js';
@@ -36,6 +36,7 @@ router.get(
       bookedSeats: show.bookedSeats,
       seatPrices,
       seatTiers,
+      convenienceFeeRate: CONVENIENCE_FEE_RATE,
     });
   })
 );
