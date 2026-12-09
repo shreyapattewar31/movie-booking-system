@@ -157,6 +157,8 @@ export default function MovieDetail() {
                       )}
                     </div>
                     <div className="muted small">
+                      {[s.theatre?.name, s.theatre?.city || s.city].filter(Boolean).join(' · ')}
+                      {(s.theatre?.name || s.city) ? ' · ' : ''}
                       from ₹{s.pricing?.silver} per seat · {Math.max(0, available)} of {s.totalSeats} seats available
                     </div>
                   </div>

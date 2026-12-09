@@ -11,6 +11,7 @@ import TicketPage from './pages/TicketPage';
 import MyBookings from './pages/MyBookings';
 import AdminMovies from './pages/admin/AdminMovies';
 import AdminShows from './pages/admin/AdminShows';
+import AdminTheatres from './pages/admin/AdminTheatres';
 import AdminBookings from './pages/admin/AdminBookings';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -70,6 +71,14 @@ export default function App() {
             element={
               <RequireAdmin>
                 <AdminShows />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/theatres"
+            element={
+              <RequireAdmin>
+                <AdminTheatres />
               </RequireAdmin>
             }
           />

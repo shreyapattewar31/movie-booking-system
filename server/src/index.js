@@ -20,6 +20,9 @@ import showRoutes from './routes/shows.js';
 import bookingRoutes from './routes/bookings.js';
 import userRoutes from './routes/users.js';
 import adminRoutes from './routes/admin.js';
+import theatreRoutes from './routes/theatres.js';
+import comboRoutes from './routes/combos.js';
+import promoRoutes from './routes/promos.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 const app = express();
@@ -39,6 +42,9 @@ app.use('/api/shows', showRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/theatres', theatreRoutes);
+app.use('/api/combos', comboRoutes);
+app.use('/api/promos', promoRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

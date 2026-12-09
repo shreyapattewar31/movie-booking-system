@@ -96,16 +96,35 @@ export default function MyBookings() {
                 <Link to={`/movies/${b.show?.movie?._id}`}>{b.show?.movie?.title || b.movieTitle || 'Movie removed'}</Link>
               </h3>
               <p className="muted">
-                {b.show ? `${b.show.date} · ${formatTime(b.show.time)} · ${b.show.screen}` : `${b.showDate || ''} ${b.showTime ? formatTime(b.showTime) : ''}`}
+                {[
+                  b.city || b.show?.theatre?.city,
+                  b.theatreName || b.show?.theatre?.name,
+                  b.show ? `${b.show.date} · ${formatTime(b.show.time)} · ${b.show.screen}` : `${b.showDate || ''} ${b.showTime ? formatTime(b.showTime) : ''}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
               <p>
                 Seats: <strong>{b.seats.join(', ')}</strong> · ₹{b.totalAmount}
-                {b.priceBreakdown?.subtotal !== undefined && (
+                {b.priceBreakdown?.ticketSubtotal !== undefined && (
                   <span className="muted small">
-                    {' '}(₹{b.priceBreakdown.subtotal} + ₹{b.priceBreakdown.convenienceFee} fee)
+                    {' '}(₹{b.priceBreakdown.ticketSubtotal} tickets
+                    {b.priceBreakdown.addonsTotal > 0 ? ` + ₹${b.priceBreakdown.addonsTotal} snacks` : ''}
+                    {b.priceBreakdown.promoDiscount > 0 ? ` − ₹${b.priceBreakdown.promoDiscount} promo` : ''}
+                    )
                   </span>
                 )}
               </p>
+              {b.priceBreakdown?.addons?.length > 0 && (
+                <p className="muted small">
+                  Snacks: {b.priceBreakdown.addons.map((a) => `${a.qty}× ${a.name}`).join(', ')}
+                </p>
+              )}
+              {b.status === 'cancelled' && b.refund?.policy !== 'none' && (
+                <p className="refund-note">
+                  {b.refund.policy === 'full' ? 'Full refund' : 'Partial refund (50%)'} of ₹{b.refund.amount} initiated
+                </p>
+              )}
               {b.ticketCode && (
                 <p className="muted small">
                   Ticket Code: <strong>{b.ticketCode}</strong>

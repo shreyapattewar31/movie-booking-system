@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import Booking, { generateTicketCode } from '../models/Booking.js';
 import Show, {
   seatLabelsFor,
-  calculatePriceBreakdown,
+  buildOrderTotals,
   hasStarted,
   showStartsAt,
 } from '../models/Show.js';
@@ -13,6 +13,9 @@ import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { expirePendingBookings, HOLD_MINUTES } from '../utils/holds.js';
 import { sendTicketEmail } from '../utils/sendTicketEmail.js';
+import { sendCancellationEmail } from '../utils/sendCancellationEmail.js';
+import { getCombo } from '../utils/combos.js';
+import { resolvePromo } from '../utils/promos.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 const router = Router();
@@ -20,17 +23,18 @@ const router = Router();
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const populateBooking = [
-  { path: 'show', populate: { path: 'movie' } },
+  { path: 'show', populate: [{ path: 'movie' }, { path: 'theatre', select: 'city name' }] },
   { path: 'user', select: 'name email' },
 ];
 
-// POST /api/bookings — reserve seats; booking stays pending until paid
+// POST /api/bookings — reserve seats (with optional F&B add-ons and promo code);
+// booking stays pending until paid
 router.post(
   '/',
   protect,
   asyncHandler(async (req, res) => {
     await expirePendingBookings();
-    const { showId, seats } = req.body;
+    const { showId, seats, addons = [], promoCode } = req.body;
     if (!showId || !Array.isArray(seats) || seats.length === 0) {
       return res.status(400).json({ message: 'showId and a non-empty seats array are required.' });
     }
@@ -42,7 +46,29 @@ router.post(
       return res.status(400).json({ message: 'Duplicate seats in selection.' });
     }
 
-    const show = await Show.findById(showId).populate('movie', 'title');
+    // F&B add-ons are validated against the fixed catalogue, never client prices.
+    if (!Array.isArray(addons)) {
+      return res.status(400).json({ message: 'addons must be an array of { code, qty }.' });
+    }
+    const addonItems = [];
+    for (const a of addons) {
+      const combo = getCombo(a?.code);
+      if (!combo) {
+        return res.status(400).json({ message: `Unknown add-on: ${a?.code || '(missing code)'}.` });
+      }
+      const qty = Number(a.qty);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 5) {
+        return res.status(400).json({ message: `Quantity for ${combo.name} must be between 1 and 5.` });
+      }
+      if (addonItems.some((i) => i.code === combo.code)) {
+        return res.status(400).json({ message: `Duplicate add-on: ${combo.name}.` });
+      }
+      addonItems.push({ code: combo.code, name: combo.name, qty, unitPrice: combo.price });
+    }
+
+    const show = await Show.findById(showId)
+      .populate('movie', 'title')
+      .populate('theatre', 'city name');
     if (!show) return res.status(404).json({ message: 'Show not found.' });
     if (hasStarted(show)) {
       return res.status(400).json({ message: 'This show has already started. Booking is closed.' });
@@ -53,6 +79,18 @@ router.post(
     if (invalid.length) {
       return res.status(400).json({ message: `Invalid seats: ${invalid.join(', ')}` });
     }
+
+    const baseTotals = buildOrderTotals({ show, seats: uniqueSeats, addons: addonItems });
+    const { promo, error: promoError } = await resolvePromo(
+      promoCode,
+      baseTotals.ticketSubtotal + baseTotals.addonsTotal
+    );
+    if (promoError) {
+      return res.status(400).json({ message: promoError });
+    }
+    const priceBreakdown = promo
+      ? buildOrderTotals({ show, seats: uniqueSeats, addons: addonItems, promo })
+      : baseTotals;
 
     // Atomic check-and-reserve: only succeeds if none of the seats are taken,
     // so two concurrent requests can never book the same seat.
@@ -69,13 +107,14 @@ router.post(
     }
 
     try {
-      const priceBreakdown = calculatePriceBreakdown(show, uniqueSeats);
       const booking = await Booking.create({
         user: req.user._id,
         show: show._id,
         ticketCode: generateTicketCode(),
         movieTitle: show.movie?.title || '',
         screen: show.screen || '',
+        theatreName: show.theatre?.name || '',
+        city: show.theatre?.city || show.city || '',
         showDate: show.date || '',
         showTime: show.time || '',
         seats: uniqueSeats,
@@ -84,6 +123,10 @@ router.post(
         status: 'pending',
         expiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
       });
+      if (promo) {
+        // Count the use; harmless if the hold later expires (code stays valid).
+        await promo.updateOne({ $inc: { usedCount: 1 } });
+      }
       res.status(201).json({ booking: await booking.populate(populateBooking) });
     } catch (err) {
       // Release the seats if the booking record could not be created.
@@ -276,6 +319,8 @@ router.post(
       populated.screen = populated.show.screen || '';
       populated.showDate = populated.show.date || '';
       populated.showTime = populated.show.time || '';
+      populated.theatreName = populated.show.theatre?.name || '';
+      populated.city = populated.show.theatre?.city || populated.show.city || '';
       await populated.save();
     }
 
@@ -322,7 +367,16 @@ router.post(
   })
 );
 
-// PATCH /api/bookings/:id/cancel — owner cancels a booking, seats are released
+// Refund policy: full refund 24+ hours before showtime, 50% between 2–24 hours.
+// Cancellation itself is closed within 2 hours of showtime for users.
+export const refundForCancellation = (show, totalAmount) => {
+  const hoursUntilShow = (showStartsAt(show).getTime() - Date.now()) / (60 * 60 * 1000);
+  if (hoursUntilShow >= 24) return { policy: 'full', amount: totalAmount };
+  return { policy: 'half', amount: Math.round(totalAmount * 0.5) };
+};
+
+// PATCH /api/bookings/:id/cancel — owner cancels a booking; seats are released
+// and a refund (full/50%) is processed against the original payment
 router.patch(
   '/:id/cancel',
   protect,
@@ -335,7 +389,7 @@ router.patch(
     if (booking.status === 'cancelled' || booking.status === 'expired') {
       return res.status(400).json({ message: `Booking is already ${booking.status}.` });
     }
-    const show = await Show.findById(booking.show);
+    const show = await Show.findById(booking.show).populate('movie', 'title');
     if (!show || hasStarted(show)) {
       return res.status(400).json({
         message: 'Cannot cancel a booking for a show that has already started.',
@@ -349,13 +403,30 @@ router.patch(
         });
       }
     }
+
+    // Refund only applies to paid (confirmed) bookings.
+    let refund = { policy: 'none', amount: 0, processedAt: new Date() };
+    if (booking.status === 'confirmed') {
+      const computed = refundForCancellation(show, booking.totalAmount || 0);
+      refund = { ...computed, processedAt: new Date() };
+    }
+
     booking.status = 'cancelled';
     booking.expiresAt = undefined;
+    booking.refund = refund;
     await booking.save();
     await Show.findByIdAndUpdate(booking.show, {
       $pull: { bookedSeats: { $in: booking.seats } },
     });
-    res.json({ booking: await booking.populate(populateBooking) });
+
+    const populated = await booking.populate(populateBooking);
+    const emailResult = await sendCancellationEmail(populated);
+    res.json({
+      booking: populated,
+      refund: { policy: refund.policy, amount: refund.amount },
+      emailSent: emailResult.sent,
+      message: `Booking cancelled. ${refund.amount > 0 ? `Refund of ₹${refund.amount} initiated.` : 'No refund due.'}`,
+    });
   })
 );
 

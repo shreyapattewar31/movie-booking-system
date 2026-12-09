@@ -8,7 +8,7 @@ const formatTime12h = (hhmm) => {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${period}`;
 };
 
-const escapeHtml = (value) =>
+export const escapeHtml = (value) =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -44,7 +44,7 @@ export const generateTicketQrBuffer = async (booking) => {
   });
 };
 
-const createSmtpTransport = () => {
+export const createSmtpTransport = () => {
   const host = process.env.SMTP_HOST?.trim();
   if (!host) return null;
 
@@ -101,6 +101,11 @@ export const sendTicketEmail = async (booking, { transporter: customTransporter 
   const ticketCode = booking.ticketCode || String(booking._id);
   const siteName = process.env.SITE_NAME?.trim() || 'Movie Booking System';
   const from = process.env.MAIL_FROM?.trim() || process.env.SMTP_USER?.trim() || `${siteName} <no-reply@movie-booking.local>`;
+  const pb = booking.priceBreakdown || {};
+  const addonItems = Array.isArray(pb.addons) ? pb.addons.filter((a) => a.qty > 0) : [];
+  const snacksLine = addonItems.length
+    ? addonItems.map((a) => `${a.qty}× ${a.name}`).join(', ')
+    : '';
 
   const text = [
     `Hi ${userName},`,
@@ -112,6 +117,8 @@ export const sendTicketEmail = async (booking, { transporter: customTransporter 
     `Movie:       ${movieTitle}`,
     `Show:        ${showDate} at ${showTime}${screen ? ` (${screen})` : ''}`,
     `Seats:       ${seats}`,
+    ...(snacksLine ? [`Snacks:      ${snacksLine}`] : []),
+    ...(pb.promoCode ? [`Promo:       ${pb.promoCode} (−Rs.${pb.promoDiscount})`] : []),
     `Amount Paid: Rs.${booking.totalAmount}`,
     '',
     'Enjoy your movie!',
@@ -146,6 +153,22 @@ export const sendTicketEmail = async (booking, { transporter: customTransporter 
             <td style="padding:6px 0;color:#93a0b4;">Booking ID</td>
             <td style="padding:6px 0;text-align:right;color:#e8ecf3;font-family:monospace;">${escapeHtml(booking._id)}</td>
           </tr>
+          ${
+            snacksLine
+              ? `<tr>
+            <td style="padding:6px 0;color:#93a0b4;">Snacks</td>
+            <td style="padding:6px 0;text-align:right;font-weight:700;color:#ffffff;">${escapeHtml(snacksLine)}</td>
+          </tr>`
+              : ''
+          }
+          ${
+            pb.promoCode
+              ? `<tr>
+            <td style="padding:6px 0;color:#93a0b4;">Promo (${escapeHtml(pb.promoCode)})</td>
+            <td style="padding:6px 0;text-align:right;font-weight:700;color:#e50914;">−₹${escapeHtml(pb.promoDiscount)}</td>
+          </tr>`
+              : ''
+          }
           <tr>
             <td style="padding:6px 0;color:#93a0b4;">Amount Paid</td>
             <td style="padding:6px 0;text-align:right;font-weight:700;color:#2ecc71;">₹${escapeHtml(booking.totalAmount)}</td>

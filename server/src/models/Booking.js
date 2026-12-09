@@ -40,6 +40,16 @@ const bookingSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    theatreName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    city: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     showDate: {
       type: String,
       trim: true,
@@ -74,8 +84,23 @@ const bookingSchema = new mongoose.Schema(
           total: { type: Number },
         },
       ],
+      ticketSubtotal: { type: Number, min: 0 },
+      addons: [
+        {
+          _id: false,
+          code: { type: String },
+          name: { type: String },
+          qty: { type: Number },
+          unitPrice: { type: Number },
+          total: { type: Number },
+        },
+      ],
+      addonsTotal: { type: Number, min: 0 },
+      promoCode: { type: String, trim: true, default: null },
+      promoDiscount: { type: Number, min: 0 },
       subtotal: { type: Number, min: 0 },
       convenienceFee: { type: Number, min: 0 },
+      tax: { type: Number, min: 0 },
       grandTotal: { type: Number, min: 0 },
     },
     status: {
@@ -91,6 +116,11 @@ const bookingSchema = new mongoose.Schema(
       method: { type: String, enum: ['card', 'upi'] },
       transactionId: String,
       paidAt: Date,
+    },
+    refund: {
+      amount: { type: Number, min: 0, default: 0 },
+      policy: { type: String, enum: ['full', 'half', 'none'], default: 'none' },
+      processedAt: { type: Date },
     },
     emailSentAt: {
       type: Date,

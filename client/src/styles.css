@@ -596,6 +596,164 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   border-radius: 999px;
 }
 
+/* Snacks & combos */
+.combo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.combo-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.combo-card.combo-selected { border-color: var(--green); }
+.combo-info h3 { margin: 0 0 2px; font-size: 0.95rem; }
+.combo-price { color: var(--gold); font-weight: 700; white-space: nowrap; }
+.combo-actions { display: flex; align-items: center; gap: 8px; }
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 2px 6px;
+}
+.qty-stepper button {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 1rem;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.qty-stepper button:hover:not(:disabled) { background: var(--border); }
+.qty-stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
+.qty-stepper span { min-width: 16px; text-align: center; }
+
+/* Promo codes */
+.promo-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.promo-row input { max-width: 240px; }
+.promo-applied {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(46, 204, 113, 0.12);
+  border: 1px solid var(--green);
+  color: var(--green);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  font-size: 0.88rem;
+}
+.promo-line { color: var(--green); }
+.refund-note { color: var(--green); font-size: 0.85rem; margin: 4px 0; }
+
+/* Recommendations */
+.recommended-section { margin: 10px 0 26px; }
+.recommended-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.recommended-head h2 { margin: 0; }
+.recommended-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.recommended-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  color: var(--text);
+}
+.recommended-card:hover { border-color: var(--gold); text-decoration: none; }
+.recommended-card .poster { width: 100%; height: 190px; object-fit: cover; border-radius: 0; }
+.recommended-card .poster-fallback { display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
+.recommended-card-body { padding: 10px 12px; }
+.recommended-card-body h3 {
+  margin: 0 0 2px;
+  font-size: 0.92rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recommended-card-body p { margin: 0 0 4px; }
+
+/* Admin charts */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+}
+.chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 180px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.chart-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 34px;
+}
+.chart-bar-track {
+  width: 100%;
+  max-width: 26px;
+  height: 130px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--surface-2);
+  border-radius: 6px 6px 0 0;
+  overflow: hidden;
+}
+.chart-bar-fill {
+  width: 100%;
+  background: linear-gradient(180deg, var(--gold), var(--accent));
+  border-radius: 6px 6px 0 0;
+}
+.chart-bar-value { font-size: 0.62rem; color: var(--muted); white-space: nowrap; }
+.chart-bar-label { font-size: 0.62rem; color: var(--muted); white-space: nowrap; }
+.occupancy-list { display: flex; flex-direction: column; gap: 12px; }
+.occupancy-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.4fr) 2fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.occupancy-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.occupancy-info strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.9rem;
+}
+.occupancy-pct { color: var(--gold); font-weight: 700; font-size: 0.85rem; }
+
 @media print {
   .navbar, .no-print { display: none !important; }
   body { background: #fff; color: #000; }

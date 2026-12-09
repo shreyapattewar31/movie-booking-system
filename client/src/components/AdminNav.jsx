@@ -5,6 +5,7 @@ export default function AdminNav() {
     <div className="admin-nav">
       <NavLink to="/admin" end>Overview</NavLink>
       <NavLink to="/admin/movies">Movies</NavLink>
+      <NavLink to="/admin/theatres">Theatres</NavLink>
       <NavLink to="/admin/shows">Shows</NavLink>
       <NavLink to="/admin/bookings">All Bookings</NavLink>
       <NavLink to="/admin/users">Users</NavLink>

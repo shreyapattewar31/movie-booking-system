@@ -10,17 +10,22 @@ A full-stack movie ticket booking system built with **MongoDB, Express.js, React
 - JWT authentication with role-based access control (admin-only APIs and admin-only frontend routes)
 - Passwords hashed with bcrypt (never stored or returned in plain text)
 - Movie & show CRUD with input validation and meaningful HTTP error codes
-- **Browse filters** — dedicated Language and Genre buttons (plus show date and search) filter the movie list; matching is done server-side via `/api/movies?language=&genre=&date=&search=`
+- **Theatres & cities** — multiple theatres per city with their own screens; browse by city (Mumbai, Pune, Bengaluru, …), pick a theatre, then a show. Admins manage theatres under **Theatres**
+- **Browse filters** — dedicated City, Language and Genre buttons (plus show date and search) filter the movie list; matching is done server-side via `/api/movies?city=&language=&genre=&date=&search=`
 - Movie posters served from `client/public/posters/` (falls back to a title initial if a poster is missing)
 - **Movie ratings (1–10)** — logged-in users rate a movie once and can change it; the average and rating count are returned with every movie and shown on the cards and detail page
+- **Recommendations** — a "Recommended for you" row (`/api/movies/recommended`) suggests movies that share genre/language with what you rated 7+, with a *"Because you rated …"* reason; anonymous visitors see "Popular right now"
 - Interactive seat map (rows A–Z, 10 seats per row) with live availability
-- **Tiered seat pricing** — rows A–B Silver, C–E Gold, F+ Recliner, each with its own price set per show by the admin. Totals are computed **server-side from seat labels**, so prices cannot be tampered with in the browser
+- **Tiered seat pricing** — rows A–B *Silver / Classic*, C–E *Gold / Prime*, F+ *VIP / Recliner*, each with its own price set per show by the admin and clearly labelled in the seat map legend. Totals are computed **server-side from seat labels**, so prices cannot be tampered with in the browser
+- **Snacks & combos pre-order** — popcorn, drinks and couple combos can be added at checkout (qty 1–5 per item) and are snapshotted onto the booking and the e-ticket
+- **Promo codes** — percentage or flat discounts with a max-discount cap, minimum order value, expiry date and usage limit (`FIRST50`, `SAVE20`, `WELCOME10`). Validated server-side before seats are reserved
+- **Itemized price breakdown** — ticket subtotal, snacks, promo discount, 5% convenience fee, 18% tax and grand total, shown at checkout, on the payment page and on the ticket
 - **Overbooking prevention** via an atomic MongoDB check-and-reserve update — two concurrent requests can never grab the same seat
 - **Simulated payment step** — bookings start as `pending` with a 5-minute seat hold; only a successful payment (Card or UPI form) confirms them. Unpaid holds expire automatically and release the seats
-- Booking cancellation that releases seats back to the pool, with a **2-hour cutoff** — confirmed bookings cannot be cancelled within 2 hours of showtime (admins can override)
-- Show scheduling clash detection (same screen + date + time)
+- **Cancellation with refund rules** — cancel up to **2 hours before showtime**; seats are released automatically and a cancellation email is sent. Refund policy: full refund ≥24h before the show, 50% refund 2–24h before, no user cancellations inside 2h (admins can override)
+- **Showtime overlap guard** — a screen is busy for the movie runtime + 20 min cleanup, so scheduling a clashing showtime on the same screen is rejected with `409` and a message naming the conflicting show
 - Loading, empty and error states across every page; client + server form validation
-- Admin booking overview with confirmed-revenue total
+- **Admin analytics** — KPI cards, revenue-per-day chart, occupancy-per-show bars, top-performing movies, and refund totals on the admin dashboard
 
 ## Project Structure
 
@@ -28,9 +33,9 @@ A full-stack movie ticket booking system built with **MongoDB, Express.js, React
 ├── server/                 # Express + Mongoose REST API
 │   ├── src/
 │   │   ├── config/db.js    # MongoDB connection
-│   │   ├── models/         # User, Movie, Show, Booking schemas
+│   │   ├── models/         # User, Movie, Show, Booking, Theatre, PromoCode schemas
 │   │   ├── middleware/     # JWT auth, role guard, error handler
-│   │   ├── routes/         # auth, movies, shows, bookings
+│   │   ├── routes/         # auth, movies, shows, bookings, theatres, combos, promos, admin, users
 │   │   ├── seed.js         # Demo data seeder
 │   │   └── index.js        # App entry point
 │   └── .env.example
@@ -145,36 +150,64 @@ Register on the app and choose the account type (User/Admin) on the registration
 | POST   | `/api/auth/register`      | Public | Register (name, email, password, role) |
 | POST   | `/api/auth/login`         | Public | Login, returns JWT + user            |
 | GET    | `/api/auth/me`            | Auth   | Current user                         |
-| GET    | `/api/movies`             | Public | List movies (`search`, `language`, `genre`, `date`, `page`, `limit`) |
+| GET    | `/api/movies`             | Public | List movies (`city`, `search`, `language`, `genre`, `date`, `page`, `limit`) |
+| GET    | `/api/movies/recommended` | Public | Personalized picks ("Because you rated X") or popular movies |
 | GET    | `/api/movies/:id`         | Public | Movie detail + its shows (+ the caller's own rating) |
 | POST   | `/api/movies/:id/rate`    | Auth   | Rate a movie `{ score: 1–10 }` (creates or updates your rating) |
 | POST   | `/api/movies`             | Admin  | Create movie                         |
 | PUT    | `/api/movies/:id`         | Admin  | Update movie                         |
 | DELETE | `/api/movies/:id`         | Admin  | Delete movie (cascades shows/bookings) |
-| GET    | `/api/shows?movieId=`     | Public | List shows (optional movie filter)   |
-| GET    | `/api/shows/:id`          | Public | Show detail + seat map               |
-| POST   | `/api/shows`              | Admin  | Create show                          |
-| PUT    | `/api/shows/:id`          | Admin  | Update show                          |
+| GET    | `/api/theatres`           | Public | Theatres grouped by city             |
+| POST   | `/api/theatres`           | Admin  | Create theatre `{ city, name, screens }` |
+| PUT    | `/api/theatres/:id`       | Admin  | Update theatre                       |
+| DELETE | `/api/theatres/:id`       | Admin  | Delete theatre (blocked while shows exist) |
+| GET    | `/api/combos`             | Public | Snacks & combos catalogue            |
+| GET    | `/api/promos/:code`       | Public | Validate a promo code (`?amount=` → discount preview) |
+| GET    | `/api/shows?movieId=&city=&theatreId=` | Public | List shows (filters optional) |
+| GET    | `/api/shows/:id`          | Public | Show detail + seat map + tier labels |
+| POST   | `/api/shows`              | Admin  | Create show (overlap guard per screen) |
+| PUT    | `/api/shows/:id`          | Admin  | Update show (overlap guard per screen) |
 | DELETE | `/api/shows/:id`          | Admin  | Delete show (blocked if confirmed bookings) |
-| POST   | `/api/bookings`           | Auth   | Reserve seats `{ showId, seats: ["A1", …] }` → pending booking |
+| POST   | `/api/bookings`           | Auth   | Reserve seats `{ showId, seats, addons, promoCode }` → pending booking with itemized totals |
 | GET    | `/api/bookings/my`        | Auth   | Own booking history                  |
 | GET    | `/api/bookings/:id`       | Owner/Admin | Single booking (for payment page) |
 | POST   | `/api/bookings/:id/pay`   | Owner  | Simulated payment `{ method: "card"\|"upi", … }` → confirms booking |
 | GET    | `/api/bookings`           | Admin  | All bookings                         |
-| PATCH  | `/api/bookings/:id/cancel`| Owner/Admin | Cancel booking, release seats   |
+| PATCH  | `/api/bookings/:id/cancel`| Owner/Admin | Cancel booking, release seats, compute refund, send cancellation email |
+| GET    | `/api/admin/stats`        | Admin  | Dashboard analytics (revenue, occupancy, revenue-by-day, top movies, refunds) |
 | GET    | `/api/users`              | Admin  | All users with registration, last login & booking stats |
 | GET    | `/api/users/:id/bookings` | Admin  | One user's full booking history      |
 
-Errors use proper status codes: `400` validation, `401` unauthenticated, `402` payment declined, `403` forbidden, `404` not found, `409` conflicts (duplicate email, seat already booked, schedule clash), `410` expired seat hold.
+Errors use proper status codes: `400` validation, `401` unauthenticated, `402` payment declined, `403` forbidden, `404` not found, `409` conflicts (duplicate email, seat already booked, overlapping showtime), `410` expired seat hold.
+
+### Promo codes
+
+Seeded demo codes (see `server/src/models/PromoCode.js`):
+
+| Code       | Discount        | Cap     | Min order | Notes              |
+| ---------- | --------------- | ------- | --------- | ------------------ |
+| `FIRST50`  | ₹50 flat        | —       | ₹200      | first-order style  |
+| `SAVE20`   | 20% off         | ₹150    | ₹300      | limited uses       |
+| `WELCOME10`| 10% off         | ₹100    | —         | expires 2027-06-30 |
+
+### Refund policy on cancellation
+
+| Time before showtime | User cancels        | Refund        |
+| -------------------- | ------------------- | ------------- |
+| ≥ 24 hours           | allowed             | 100% (full)   |
+| 2–24 hours           | allowed             | 50% (half)    |
+| < 2 hours            | blocked (admin override) | none     |
+
+Only paid (`confirmed`) bookings are refunded; the seats are always released and a cancellation email with the refund amount is sent.
 
 ## Booking & Payment Flow
 
-1. User browses movies → opens a movie → picks a show. Shows that have already started are hidden, and booking them is rejected server-side (`400`). Show times are displayed in 12-hour format (e.g. 6:30 PM).
-2. Seat map renders rows A+ with booked/held seats disabled, colour-coded by tier (Silver / Gold / Recliner) with per-seat prices.
-3. User selects up to 10 seats and clicks **Proceed to payment**.
+1. User browses movies (optionally filtered by city) → opens a movie → picks a theatre & show. Shows that have already started are hidden, and booking them is rejected server-side (`400`). Show times are displayed in 12-hour format (e.g. 6:30 PM).
+2. Seat map renders rows A+ with booked/held seats disabled, colour-coded by tier (Silver / Classic, Gold / Prime, VIP / Recliner) with per-seat prices.
+3. User selects up to 10 seats, optionally pre-orders snacks & combos and applies a promo code, then clicks **Proceed to payment**. The grand total (tickets + snacks − promo + 5% convenience fee + 18% tax) is recomputed server-side.
 4. The server atomically reserves the seats (`findOneAndUpdate` with `$nin` + `$push`) and creates a **pending** booking with a 5-minute hold. The total is computed on the server from the seat tiers — if any seat was taken meanwhile, it returns `409` and the UI refreshes the seat map.
 5. On the payment page the user pays by Card or UPI (simulated — no real money). A countdown shows the remaining hold time.
-   - Success → booking becomes **confirmed** with a transaction ID.
+   - Success → booking becomes **confirmed** with a transaction ID and a ticket email (with QR entry pass).
    - Decline (card ending `0000` or UPI starting `fail@`) → `402`, user can retry.
    - Hold expires → booking becomes **expired** and seats are released automatically.
-6. Unpaid bookings show a **Pay now** button under **My Bookings**. Confirmed bookings can be cancelled (releasing the seats via `$pull`) up to **2 hours before showtime**. Admins see every booking and its payment status under **All Bookings**.
+6. Unpaid bookings show a **Pay now** button under **My Bookings**. Confirmed bookings can be cancelled (releasing the seats via `$pull`) up to **2 hours before showtime** — the refund (full ≥24h, 50% 2–24h) is recorded on the booking and a cancellation email is sent. Admins see every booking and its payment status under **All Bookings**.

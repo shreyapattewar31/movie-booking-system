@@ -28,7 +28,7 @@ export default function AdminAnalytics() {
   if (error) return <ErrorMsg message={error} onRetry={load} />;
   if (!stats) return null;
 
-  const maxRevenue = Math.max(1, ...(stats.topMovies || []).map((m) => m.revenue));
+  const maxRevenue = Math.max(1, ...(stats.revenueByDay || []).map((d) => d.revenue));
 
   return (
     <div className="analytics-wrap">
@@ -36,7 +36,10 @@ export default function AdminAnalytics() {
         <div className="kpi-card">
           <span className="kpi-label">Gross Revenue</span>
           <strong className="kpi-value kpi-gold">₹{stats.totalRevenue}</strong>
-          <span className="muted small">Excludes cancelled &amp; expired</span>
+          <span className="muted small">
+            Excludes cancelled &amp; expired
+            {stats.totalRefunded > 0 ? ` · ₹${stats.totalRefunded} refunded` : ''}
+          </span>
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Bookings</span>
@@ -58,6 +61,62 @@ export default function AdminAnalytics() {
           <span className="muted small">
             {stats.totalOccupiedSeats} / {stats.totalCapacity} seats ({stats.totalTicketsSold} sold)
           </span>
+        </div>
+      </div>
+
+      <div className="charts-grid">
+        <div className="chart-card">
+          <div className="top-movies-head">
+            <h2>Revenue per Day</h2>
+            <span className="muted small">Last 14 days · confirmed bookings</span>
+          </div>
+          {(stats.revenueByDay || []).length === 0 ? (
+            <Empty message="No revenue data yet." />
+          ) : (
+            <div className="chart-bars">
+              {stats.revenueByDay.map((d) => (
+                <div key={d.date} className="chart-bar-col" title={`${d.date}: ₹${d.revenue} · ${d.tickets} tickets`}>
+                  <div className="chart-bar-track">
+                    <div
+                      className="chart-bar-fill"
+                      style={{ height: `${Math.max(3, Math.round((d.revenue / maxRevenue) * 100))}%` }}
+                    />
+                  </div>
+                  <span className="chart-bar-value">₹{d.revenue}</span>
+                  <span className="chart-bar-label">
+                    {new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="chart-card">
+          <div className="top-movies-head">
+            <h2>Occupancy per Show</h2>
+            <span className="muted small">Recent shows · booked seats</span>
+          </div>
+          {(stats.occupancyByShow || []).length === 0 ? (
+            <Empty message="No shows with bookings yet." />
+          ) : (
+            <div className="occupancy-list">
+              {stats.occupancyByShow.map((s) => (
+                <div key={s.showId} className="occupancy-row">
+                  <div className="occupancy-info">
+                    <strong>{s.title}</strong>
+                    <span className="muted small">
+                      {s.date} · {s.time} · {s.screen} · {s.booked}/{s.total} seats
+                    </span>
+                  </div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: `${Math.min(100, s.pct)}%` }} />
+                  </div>
+                  <span className="occupancy-pct">{s.pct}%</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

@@ -14,7 +14,11 @@ export default function TicketPass({ booking }) {
   const showDate = booking.showDate || show.date || '';
   const showTime = booking.showTime || show.time || '';
   const screen = booking.screen || show.screen || '';
+  const theatreName = booking.theatreName || show.theatre?.name || '';
+  const city = booking.city || show.theatre?.city || '';
   const ticketCode = booking.ticketCode || `TKT-${String(booking._id).slice(-6).toUpperCase()}`;
+  const pb = booking.priceBreakdown || {};
+  const addonItems = (pb.addons || []).filter((a) => a.qty > 0);
 
   const qrPayload = JSON.stringify({
     ticketCode,
@@ -42,12 +46,11 @@ export default function TicketPass({ booking }) {
       <div className="ticket-head">
         <div>
           <span className="ticket-brand">
-            Cine<span>Book</span> · Cinema Entry Pass
+            Movie <span>Booking</span> System · Cinema Entry Pass
           </span>
           <h2>{movieTitle}</h2>
           <p className="muted small">
-            {showDate} · {formatTime(showTime)}
-            {screen ? ` · ${screen}` : ''}
+            {[city, theatreName, showDate, formatTime(showTime), screen].filter(Boolean).join(' · ')}
           </p>
         </div>
         <span className="badge badge-success">Confirmed</span>
@@ -82,12 +85,24 @@ export default function TicketPass({ booking }) {
               ₹{booking.totalAmount}
               {booking.payment?.method ? ` · ${booking.payment.method.toUpperCase()}` : ''}
             </strong>
-            {booking.priceBreakdown?.subtotal !== undefined && (
+            {(pb.ticketSubtotal !== undefined || pb.subtotal !== undefined) && (
               <span className="muted small">
-                Tickets ₹{booking.priceBreakdown.subtotal} + Fee ₹{booking.priceBreakdown.convenienceFee}
+                Tickets ₹{pb.ticketSubtotal ?? pb.subtotal}
+                {pb.addonsTotal > 0 ? ` + Snacks ₹${pb.addonsTotal}` : ''}
+                {pb.promoDiscount > 0 ? ` − Promo ₹${pb.promoDiscount}` : ''}
+                {pb.convenienceFee ? ` + Fee ₹${pb.convenienceFee}` : ''}
+                {pb.tax ? ` + Tax ₹${pb.tax}` : ''}
               </span>
             )}
           </div>
+          {addonItems.length > 0 && (
+            <div className="ticket-field">
+              <span className="ticket-label">Snacks Pre-Ordered</span>
+              <strong className="small">
+                {addonItems.map((a) => `${a.qty}× ${a.name}`).join(', ')}
+              </strong>
+            </div>
+          )}
         </div>
 
         <div className="ticket-qr-wrap" ref={qrWrapRef}>

@@ -137,7 +137,11 @@ export default function PaymentPage() {
         <div className="order-summary">
           <h3>Order summary</h3>
           <p><strong>{show.movie?.title}</strong></p>
-          <p className="muted">{show.date} · {formatTime(show.time)} · {show.screen}</p>
+          <p className="muted">
+            {[booking.city || show.theatre?.city, booking.theatreName || show.theatre?.name, show.date, show.time ? formatTime(show.time) : '', show.screen]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
           <p>Seats: <strong>{booking.seats.join(', ')}</strong></p>
           {booking.priceBreakdown?.items?.length > 0 && (
             <div className="order-breakdown">
@@ -147,14 +151,38 @@ export default function PaymentPage() {
                   <span>₹{item.total}</span>
                 </div>
               ))}
+              {(booking.priceBreakdown.addons || []).map((a) => (
+                <div key={a.code} className="order-line muted small">
+                  <span>{a.qty}× {a.name}</span>
+                  <span>₹{a.total}</span>
+                </div>
+              ))}
               <div className="order-line muted small">
                 <span>Subtotal</span>
-                <span>₹{booking.priceBreakdown.subtotal}</span>
+                <span>₹{booking.priceBreakdown.ticketSubtotal ?? booking.priceBreakdown.subtotal}</span>
               </div>
+              {booking.priceBreakdown.addonsTotal > 0 && (
+                <div className="order-line muted small">
+                  <span>Snacks</span>
+                  <span>₹{booking.priceBreakdown.addonsTotal}</span>
+                </div>
+              )}
+              {booking.priceBreakdown.promoDiscount > 0 && (
+                <div className="order-line muted small promo-line">
+                  <span>Promo ({booking.priceBreakdown.promoCode})</span>
+                  <span>−₹{booking.priceBreakdown.promoDiscount}</span>
+                </div>
+              )}
               <div className="order-line muted small">
                 <span>Convenience Fee</span>
                 <span>₹{booking.priceBreakdown.convenienceFee}</span>
               </div>
+              {booking.priceBreakdown.tax > 0 && (
+                <div className="order-line muted small">
+                  <span>Tax (GST)</span>
+                  <span>₹{booking.priceBreakdown.tax}</span>
+                </div>
+              )}
             </div>
           )}
           <p className="order-total">Total: ₹{booking.totalAmount}</p>

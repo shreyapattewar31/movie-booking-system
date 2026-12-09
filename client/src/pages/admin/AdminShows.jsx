@@ -9,6 +9,8 @@ const emptyForm = {
   movie: '',
   date: '',
   time: '',
+  city: '',
+  theatre: '',
   screen: '',
   totalSeats: '60',
   silver: '180',
@@ -19,6 +21,7 @@ const emptyForm = {
 export default function AdminShows() {
   const [shows, setShows] = useState([]);
   const [movies, setMovies] = useState([]);
+  const [theatres, setTheatres] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -33,9 +36,14 @@ export default function AdminShows() {
     setLoading(true);
     setError('');
     try {
-      const [showsRes, moviesRes] = await Promise.all([api.get('/shows'), api.get('/movies')]);
+      const [showsRes, moviesRes, theatresRes] = await Promise.all([
+        api.get('/shows'),
+        api.get('/movies'),
+        api.get('/theatres'),
+      ]);
       setShows(showsRes.data.shows);
       setMovies(moviesRes.data.movies);
+      setTheatres(theatresRes.data.theatres || []);
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -47,9 +55,21 @@ export default function AdminShows() {
     load();
   }, []);
 
+  const cities = [...new Set(theatres.map((t) => t.city))];
+  const theatresInCity = form.city ? theatres.filter((t) => t.city === form.city) : [];
+  const selectedTheatre = theatres.find((t) => String(t._id) === String(form.theatre));
+  const screenOptions = selectedTheatre?.screens || [];
+
   const openAdd = () => {
     setEditing(null);
-    setForm({ ...emptyForm, movie: movies[0]?._id || '' });
+    const firstTheatre = theatres[0];
+    setForm({
+      ...emptyForm,
+      movie: movies[0]?._id || '',
+      city: firstTheatre?.city || '',
+      theatre: firstTheatre?._id || '',
+      screen: firstTheatre?.screens?.[0] || '',
+    });
     setFormErrors({});
     setModalError('');
     setModalOpen(true);
@@ -57,10 +77,14 @@ export default function AdminShows() {
 
   const openEdit = (s) => {
     setEditing(s);
+    const theatreId = s.theatre?._id || s.theatre || '';
+    const theatre = theatres.find((t) => String(t._id) === String(theatreId));
     setForm({
       movie: s.movie?._id || '',
       date: s.date,
       time: s.time,
+      city: s.city || theatre?.city || '',
+      theatre: theatreId,
       screen: s.screen,
       totalSeats: String(s.totalSeats),
       silver: String(s.pricing?.silver ?? ''),
@@ -77,6 +101,7 @@ export default function AdminShows() {
     if (!form.movie) e.movie = 'Select a movie.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) e.date = 'Pick a date.';
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(form.time)) e.time = 'Pick a time.';
+    if (!form.theatre) e.theatre = 'Select a theatre.';
     if (!form.screen.trim()) e.screen = 'Screen is required.';
     const seats = Number(form.totalSeats);
     if (!Number.isInteger(seats) || seats < 10 || seats > 260) e.totalSeats = 'Seats must be 10–260.';
@@ -97,6 +122,8 @@ export default function AdminShows() {
       movie: form.movie,
       date: form.date,
       time: form.time,
+      theatre: form.theatre,
+      city: form.city,
       screen: form.screen,
       totalSeats: Number(form.totalSeats),
       pricing: {
@@ -159,6 +186,7 @@ export default function AdminShows() {
           <thead>
             <tr>
               <th>Movie</th>
+              <th>Theatre</th>
               <th>Date</th>
               <th>Time</th>
               <th>Screen</th>
@@ -171,6 +199,10 @@ export default function AdminShows() {
             {visible.map((s) => (
               <tr key={s._id}>
                 <td>{s.movie?.title || '—'}</td>
+                <td>
+                  {s.theatre?.name || '—'}
+                  <span className="muted small"> {s.theatre?.city || s.city || ''}</span>
+                </td>
                 <td>{s.date}</td>
                 <td>{formatTime(s.time)}</td>
                 <td>{s.screen}</td>
@@ -214,8 +246,55 @@ export default function AdminShows() {
             </div>
             <div className="form-row">
               <label>
-                Theatre / Screen
-                <input value={form.screen} onChange={set('screen')} placeholder="e.g. Screen 1" />
+                City
+                <select
+                  value={form.city}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    const firstTheatre = theatres.find((t) => t.city === nextCity);
+                    setForm({
+                      ...form,
+                      city: nextCity,
+                      theatre: firstTheatre?._id || '',
+                      screen: firstTheatre?.screens?.[0] || '',
+                    });
+                  }}
+                >
+                  <option value="">Select city…</option>
+                  {cities.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Theatre
+                <select
+                  value={form.theatre}
+                  onChange={(e) => {
+                    const t = theatres.find((x) => String(x._id) === e.target.value);
+                    setForm({ ...form, theatre: e.target.value, screen: t?.screens?.[0] || form.screen });
+                  }}
+                >
+                  <option value="">Select theatre…</option>
+                  {theatresInCity.map((t) => (
+                    <option key={t._id} value={t._id}>{t.name}</option>
+                  ))}
+                </select>
+                {formErrors.theatre && <span className="field-error">{formErrors.theatre}</span>}
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                Screen
+                <select value={form.screen} onChange={set('screen')}>
+                  <option value="">Select screen…</option>
+                  {screenOptions.map((sc) => (
+                    <option key={sc} value={sc}>{sc}</option>
+                  ))}
+                  {form.screen && !screenOptions.includes(form.screen) && (
+                    <option value={form.screen}>{form.screen}</option>
+                  )}
+                </select>
                 {formErrors.screen && <span className="field-error">{formErrors.screen}</span>}
               </label>
               <label>
@@ -224,19 +303,23 @@ export default function AdminShows() {
                 {formErrors.totalSeats && <span className="field-error">{formErrors.totalSeats}</span>}
               </label>
             </div>
+            <p className="muted small">
+              Overlap guard: a screen stays busy for the movie runtime + 20 min cleanup, so clashing
+              showtimes on the same screen are blocked automatically.
+            </p>
             <div className="form-row form-row-3">
               <label>
-                Silver ₹ (rows A–B)
+                Silver / Classic ₹ (rows A–B)
                 <input type="number" min="0" value={form.silver} onChange={set('silver')} />
                 {formErrors.silver && <span className="field-error">{formErrors.silver}</span>}
               </label>
               <label>
-                Gold ₹ (rows C–E)
+                Gold / Prime ₹ (rows C–E)
                 <input type="number" min="0" value={form.gold} onChange={set('gold')} />
                 {formErrors.gold && <span className="field-error">{formErrors.gold}</span>}
               </label>
               <label>
-                Recliner ₹ (rows F+)
+                VIP / Recliner ₹ (rows F+)
                 <input type="number" min="0" value={form.recliner} onChange={set('recliner')} />
                 {formErrors.recliner && <span className="field-error">{formErrors.recliner}</span>}
               </label>

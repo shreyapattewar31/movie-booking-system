@@ -5,7 +5,12 @@ import { Loader, ErrorMsg } from '../components/Feedback';
 import { formatTime } from '../format';
 
 const MAX_SEATS = 10;
-const TIER_LABELS = { silver: 'Silver', gold: 'Gold', recliner: 'Recliner' };
+const DEFAULT_TIER_LABELS = {
+  silver: 'Silver / Classic',
+  gold: 'Gold / Prime',
+  recliner: 'VIP / Recliner',
+};
+const DEFAULT_TAX_RATE = 0.18;
 
 export default function SeatSelection() {
   const { id } = useParams();
@@ -14,9 +19,17 @@ export default function SeatSelection() {
   const [seatLabels, setSeatLabels] = useState([]);
   const [seatPrices, setSeatPrices] = useState({});
   const [seatTiers, setSeatTiers] = useState({});
+  const [tierLabels, setTierLabels] = useState(DEFAULT_TIER_LABELS);
   const [feeRate, setFeeRate] = useState(0.05);
+  const [taxRate, setTaxRate] = useState(DEFAULT_TAX_RATE);
   const [booked, setBooked] = useState([]);
   const [selected, setSelected] = useState([]);
+  const [combos, setCombos] = useState([]);
+  const [addons, setAddons] = useState({}); // code -> qty
+  const [promoInput, setPromoInput] = useState('');
+  const [promo, setPromo] = useState(null); // { code, discount, description }
+  const [promoError, setPromoError] = useState('');
+  const [promoChecking, setPromoChecking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -25,14 +38,18 @@ export default function SeatSelection() {
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get(`/shows/${id}`);
+      const [showRes, combosRes] = await Promise.all([api.get(`/shows/${id}`), api.get('/combos')]);
+      const data = showRes.data;
       setShow(data.show);
       setSeatLabels(data.seatLabels);
       setSeatPrices(data.seatPrices || {});
       setSeatTiers(data.seatTiers || {});
+      if (data.tierLabels) setTierLabels(data.tierLabels);
       if (typeof data.convenienceFeeRate === 'number') setFeeRate(data.convenienceFeeRate);
+      if (typeof data.taxRate === 'number') setTaxRate(data.taxRate);
       setBooked(data.bookedSeats);
       setSelected((prev) => prev.filter((s) => !data.bookedSeats.includes(s)));
+      setCombos(combosRes.data.combos || []);
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -62,11 +79,90 @@ export default function SeatSelection() {
     });
   };
 
+  const setQty = (code, qty) => {
+    setAddons((prev) => {
+      const next = { ...prev };
+      if (qty <= 0) delete next[code];
+      else next[code] = qty;
+      return next;
+    });
+  };
+
+  const addonItems = useMemo(
+    () =>
+      Object.entries(addons).map(([code, qty]) => {
+        const combo = combos.find((c) => c.code === code);
+        return { code, name: combo?.name || code, qty, unitPrice: combo?.price || 0 };
+      }),
+    [addons, combos]
+  );
+
+  const ticketSubtotal = useMemo(
+    () => selected.reduce((sum, label) => sum + (seatPrices[label] || 0), 0),
+    [selected, seatPrices]
+  );
+  const addonsTotal = useMemo(
+    () => addonItems.reduce((sum, a) => sum + a.unitPrice * a.qty, 0),
+    [addonItems]
+  );
+
+  const gross = ticketSubtotal + addonsTotal;
+  const promoDiscount = promo ? promo.discount : 0;
+  const subtotal = Math.max(0, gross - promoDiscount);
+  const convenienceFee = Math.round(subtotal * feeRate);
+  const tax = Math.round(subtotal * taxRate);
+  const grandTotal = subtotal + convenienceFee + tax;
+
+  const ticketGroups = useMemo(() => {
+    const grouped = new Map();
+    for (const label of selected) {
+      const tier = seatTiers[label] || 'silver';
+      const unitPrice = seatPrices[label] || 0;
+      const cur = grouped.get(tier) || {
+        tier,
+        label: tierLabels[tier] || tier,
+        count: 0,
+        unitPrice,
+        total: 0,
+      };
+      cur.count += 1;
+      cur.total += unitPrice;
+      grouped.set(tier, cur);
+    }
+    return Array.from(grouped.values());
+  }, [selected, seatTiers, seatPrices, tierLabels]);
+
+  const applyPromo = async () => {
+    const code = promoInput.trim();
+    setPromoError('');
+    if (!code) {
+      setPromo(null);
+      return;
+    }
+    setPromoChecking(true);
+    try {
+      const { data } = await api.get(`/promos/${encodeURIComponent(code.toUpperCase())}`, {
+        params: { amount: gross },
+      });
+      setPromo(data);
+    } catch (err) {
+      setPromo(null);
+      setPromoError(apiError(err));
+    } finally {
+      setPromoChecking(false);
+    }
+  };
+
   const confirm = async () => {
     setSubmitting(true);
     setError('');
     try {
-      const { data } = await api.post('/bookings', { showId: id, seats: selected });
+      const { data } = await api.post('/bookings', {
+        showId: id,
+        seats: selected,
+        addons: addonItems.map((a) => ({ code: a.code, qty: a.qty })),
+        promoCode: promo?.code || undefined,
+      });
       navigate(`/bookings/${data.booking._id}/pay`);
     } catch (err) {
       setError(apiError(err));
@@ -83,33 +179,12 @@ export default function SeatSelection() {
     }
   };
 
-  const breakdown = useMemo(() => {
-    const grouped = new Map();
-    for (const label of selected) {
-      const tier = seatTiers[label] || 'silver';
-      const unitPrice = seatPrices[label] || 0;
-      const cur = grouped.get(tier) || {
-        tier,
-        label: TIER_LABELS[tier] || tier,
-        count: 0,
-        unitPrice,
-        total: 0,
-      };
-      cur.count += 1;
-      cur.total += unitPrice;
-      grouped.set(tier, cur);
-    }
-    const items = Array.from(grouped.values());
-    const subtotal = items.reduce((sum, item) => sum + item.total, 0);
-    const convenienceFee = Math.round(subtotal * feeRate);
-    const grandTotal = subtotal + convenienceFee;
-    return { items, subtotal, convenienceFee, grandTotal };
-  }, [selected, seatTiers, seatPrices, feeRate]);
-
   if (loading) return <Loader label="Loading seat map…" />;
   if (!show) return <ErrorMsg message={error || 'Show not found.'} onRetry={load} />;
 
   const started = new Date(`${show.date}T${show.time}`).getTime() <= Date.now();
+  const theatreLabel = show.theatre?.name ? `${show.theatre.name} · ` : '';
+  const cityLabel = show.theatre?.city ? `${show.theatre.city} · ` : '';
 
   return (
     <section className="seat-page">
@@ -117,6 +192,8 @@ export default function SeatSelection() {
         <div>
           <h1>{show.movie.title}</h1>
           <p className="muted">
+            {cityLabel}
+            {theatreLabel}
             {show.date} · {formatTime(show.time)} · {show.screen} · from ₹{show.pricing?.silver} per seat
           </p>
         </div>
@@ -147,7 +224,7 @@ export default function SeatSelection() {
                   title={
                     isBooked
                       ? `${label} — already booked`
-                      : `${label} — ${tier} ₹${seatPrices[label] ?? ''}`
+                      : `${label} — ${tierLabels[tier] || tier} ₹${seatPrices[label] ?? ''}`
                   }
                 >
                   {label.slice(1)}
@@ -162,9 +239,65 @@ export default function SeatSelection() {
         <span><i className="seat" /> Available</span>
         <span><i className="seat seat-selected" /> Selected</span>
         <span><i className="seat seat-booked" /> Booked</span>
-        <span><i className="seat seat-silver" /> Silver ₹{show.pricing?.silver}</span>
-        <span><i className="seat seat-gold" /> Gold ₹{show.pricing?.gold}</span>
-        <span><i className="seat seat-recliner" /> Recliner ₹{show.pricing?.recliner}</span>
+        <span><i className="seat seat-silver" /> {tierLabels.silver} ₹{show.pricing?.silver}</span>
+        <span><i className="seat seat-gold" /> {tierLabels.gold} ₹{show.pricing?.gold}</span>
+        <span><i className="seat seat-recliner" /> {tierLabels.recliner} ₹{show.pricing?.recliner}</span>
+      </div>
+
+      <h2 className="section-title">Snacks &amp; Combos (pre-order)</h2>
+      <div className="combo-grid">
+        {combos.map((c) => (
+          <div key={c.code} className={`combo-card ${addons[c.code] ? 'combo-selected' : ''}`}>
+            <div className="combo-info">
+              <strong>{c.name}</strong>
+              <span className="muted small">{c.description}</span>
+            </div>
+            <div className="combo-actions">
+              <span className="combo-price">₹{c.price}</span>
+              <div className="qty-stepper">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={!addons[c.code]}
+                  onClick={() => setQty(c.code, (addons[c.code] || 0) - 1)}
+                >
+                  −
+                </button>
+                <span>{addons[c.code] || 0}</span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={(addons[c.code] || 0) >= 5}
+                  onClick={() => setQty(c.code, (addons[c.code] || 0) + 1)}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <h2 className="section-title">Promo code</h2>
+      <div className="promo-row">
+        <input
+          value={promoInput}
+          onChange={(e) => {
+            setPromoInput(e.target.value.toUpperCase());
+            setPromo(null);
+            setPromoError('');
+          }}
+          placeholder="e.g. FIRST50"
+        />
+        <button type="button" className="btn btn-outline" disabled={promoChecking} onClick={applyPromo}>
+          {promoChecking ? 'Checking…' : 'Apply'}
+        </button>
+        {promo && (
+          <span className="promo-applied">
+            {promo.code} applied — you save ₹{promo.discount}
+          </span>
+        )}
+        {promoError && <span className="field-error">{promoError}</span>}
       </div>
 
       <div className="booking-bar">
@@ -178,17 +311,26 @@ export default function SeatSelection() {
                 <span>{selected.join(', ')}</span>
               </div>
               <div className="breakdown-lines">
-                {breakdown.items.map((item) => (
+                {ticketGroups.map((item) => (
                   <span key={item.tier} className="muted small">
                     {item.count}× {item.label} @ ₹{item.unitPrice} = ₹{item.total}
                   </span>
                 ))}
+                {addonItems.map((a) => (
+                  <span key={a.code} className="muted small">
+                    {a.qty}× {a.name} = ₹{a.unitPrice * a.qty}
+                  </span>
+                ))}
                 <span className="muted small">
-                  Subtotal: ₹{breakdown.subtotal} · Convenience Fee ({Math.round(feeRate * 100)}%): ₹{breakdown.convenienceFee}
+                  Tickets ₹{ticketSubtotal}
+                  {addonsTotal > 0 ? ` · Snacks ₹${addonsTotal}` : ''}
+                  {promoDiscount > 0 ? ` · Promo −₹${promoDiscount}` : ''}
+                  {' · '}Convenience Fee ({Math.round(feeRate * 100)}%): ₹{convenienceFee}
+                  {' · '}Tax ({Math.round(taxRate * 100)}%): ₹{tax}
                 </span>
               </div>
               <div className="checkout-grand">
-                Grand Total: <strong>₹{breakdown.grandTotal}</strong>
+                Grand Total: <strong>₹{grandTotal}</strong>
               </div>
             </>
           )}

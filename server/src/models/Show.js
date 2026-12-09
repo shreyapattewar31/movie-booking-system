@@ -9,6 +9,17 @@ const showSchema = new mongoose.Schema(
       ref: 'Movie',
       required: [true, 'Movie is required'],
     },
+    theatre: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Theatre',
+      default: null,
+    },
+    city: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 60,
+    },
     date: {
       type: String, // YYYY-MM-DD
       required: [true, 'Date is required'],
@@ -65,10 +76,14 @@ showSchema.methods.seatLabels = function () {
 export const CONVENIENCE_FEE_RATE = 0.05;
 
 export const TIER_LABELS = {
-  silver: 'Silver',
-  gold: 'Gold',
-  recliner: 'Recliner',
+  silver: 'Silver / Classic',
+  gold: 'Gold / Prime',
+  recliner: 'VIP / Recliner',
 };
+
+// Every show on a screen is blocked for its runtime plus this cleanup window.
+export const CLEANUP_BUFFER_MINUTES = 20;
+export const TAX_RATE = 0.18;
 
 // Tier policy: rows A–B Silver, C–E Gold, F onwards Recliner.
 export const seatTier = (label) => {
@@ -109,6 +124,47 @@ export const calculatePriceBreakdown = (show, seats) => {
 };
 
 export const totalForSeats = (show, seats) => calculatePriceBreakdown(show, seats).grandTotal;
+
+// Full itemised order: tickets + F&B add-ons + promo discount + fee + tax.
+// This is the single source of truth for every amount charged.
+export const buildOrderTotals = ({ show, seats, addons = [], promo = null }) => {
+  const tickets = calculatePriceBreakdown(show, seats);
+  const addonItems = addons.map((a) => ({
+    code: a.code,
+    name: a.name,
+    qty: a.qty,
+    unitPrice: a.unitPrice,
+    total: a.unitPrice * a.qty,
+  }));
+  const addonsTotal = addonItems.reduce((sum, a) => sum + a.total, 0);
+  const gross = tickets.subtotal + addonsTotal;
+
+  let promoDiscount = 0;
+  if (promo) {
+    promoDiscount =
+      promo.type === 'percent' ? Math.round((gross * promo.value) / 100) : promo.value;
+    if (promo.maxDiscount != null) promoDiscount = Math.min(promoDiscount, promo.maxDiscount);
+    promoDiscount = Math.min(promoDiscount, gross);
+  }
+
+  const subtotal = gross - promoDiscount;
+  const convenienceFee = Math.round(subtotal * CONVENIENCE_FEE_RATE);
+  const tax = Math.round(subtotal * TAX_RATE);
+  const grandTotal = subtotal + convenienceFee + tax;
+
+  return {
+    items: tickets.items,
+    ticketSubtotal: tickets.subtotal,
+    addons: addonItems,
+    addonsTotal,
+    promoCode: promo ? promo.code : null,
+    promoDiscount,
+    subtotal,
+    convenienceFee,
+    tax,
+    grandTotal,
+  };
+};
 
 export const showStartsAt = (show) => new Date(`${show.date}T${show.time}`);
 

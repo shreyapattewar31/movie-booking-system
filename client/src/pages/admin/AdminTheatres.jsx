@@ -1,0 +1,188 @@
+import { useEffect, useState } from 'react';
+import api, { apiError } from '../../api';
+import AdminNav from '../../components/AdminNav';
+import Modal from '../../components/Modal';
+import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
+
+const emptyForm = {
+  city: '',
+  name: '',
+  screens: 'Screen 1, Screen 2, Screen 3',
+};
+
+export default function AdminTheatres() {
+  const [theatres, setTheatres] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const [formErrors, setFormErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.get('/theatres');
+      setTheatres(data.theatres || []);
+      setCities(data.cities || []);
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const openAdd = () => {
+    setEditing(null);
+    setForm({ ...emptyForm, city: cities[0] || '' });
+    setFormErrors({});
+    setModalError('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (t) => {
+    setEditing(t);
+    setForm({
+      city: t.city,
+      name: t.name,
+      screens: (t.screens || []).join(', '),
+    });
+    setFormErrors({});
+    setModalError('');
+    setModalOpen(true);
+  };
+
+  const validate = () => {
+    const e = {};
+    if (!form.city.trim()) e.city = 'City is required.';
+    if (!form.name.trim()) e.name = 'Theatre name is required.';
+    const screens = form.screens.split(',').map((s) => s.trim()).filter(Boolean);
+    if (screens.length === 0) e.screens = 'Add at least one screen.';
+    setFormErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    setModalError('');
+    if (!validate()) return;
+    setSaving(true);
+    const payload = {
+      city: form.city.trim(),
+      name: form.name.trim(),
+      screens: form.screens.split(',').map((s) => s.trim()).filter(Boolean),
+    };
+    try {
+      if (editing) {
+        await api.put(`/theatres/${editing._id}`, payload);
+      } else {
+        await api.post('/theatres', payload);
+      }
+      setModalOpen(false);
+      await load();
+    } catch (err) {
+      setModalError(apiError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (t) => {
+    if (!window.confirm(`Delete "${t.name}" (${t.city})?`)) return;
+    setError('');
+    try {
+      await api.delete(`/theatres/${t._id}`);
+      await load();
+    } catch (err) {
+      setError(apiError(err));
+    }
+  };
+
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+
+  return (
+    <section>
+      <AdminNav />
+      <div className="page-head">
+        <div>
+          <h1>Theatres &amp; Cities</h1>
+          <p className="muted">Group shows by city → theatre → screen.</p>
+        </div>
+        <div className="head-actions">
+          <button className="btn" onClick={openAdd}>
+            + Add theatre
+          </button>
+        </div>
+      </div>
+      {loading && <Loader label="Loading theatres…" />}
+      {error && <ErrorMsg message={error} onRetry={load} />}
+      {!loading && theatres.length === 0 && <Empty message="No theatres yet. Add one to schedule shows." />}
+      {theatres.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>City</th>
+              <th>Theatre</th>
+              <th>Screens</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {theatres.map((t) => (
+              <tr key={t._id}>
+                <td><strong>{t.city}</strong></td>
+                <td>{t.name}</td>
+                <td className="muted small">{(t.screens || []).join(', ')}</td>
+                <td className="row-actions">
+                  <button className="btn btn-outline btn-sm" onClick={() => openEdit(t)}>Edit</button>
+                  <button className="btn btn-danger btn-sm" onClick={() => remove(t)}>Delete</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {modalOpen && (
+        <Modal title={editing ? 'Edit theatre' : 'Add theatre'} onClose={() => setModalOpen(false)}>
+          {modalError && <ErrorMsg message={modalError} />}
+          <form onSubmit={save} noValidate>
+            <div className="form-row">
+              <label>
+                City
+                <input value={form.city} onChange={set('city')} placeholder="e.g. Mumbai" list="city-list" />
+                <datalist id="city-list">
+                  {cities.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                {formErrors.city && <span className="field-error">{formErrors.city}</span>}
+              </label>
+              <label>
+                Theatre name
+                <input value={form.name} onChange={set('name')} placeholder="e.g. PVR Icon: Andheri" />
+                {formErrors.name && <span className="field-error">{formErrors.name}</span>}
+              </label>
+            </div>
+            <label>
+              Screens (comma-separated)
+              <input value={form.screens} onChange={set('screens')} placeholder="Screen 1, Screen 2, Screen 3" />
+              {formErrors.screens && <span className="field-error">{formErrors.screens}</span>}
+            </label>
+            <button className="btn btn-block" disabled={saving}>
+              {saving ? 'Saving…' : editing ? 'Save changes' : 'Add theatre'}
+            </button>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}

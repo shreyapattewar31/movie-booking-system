@@ -68,8 +68,11 @@ export default function Movies() {
   const [language, setLanguage] = useState('All');
   const [genre, setGenre] = useState('All');
   const [showDate, setShowDate] = useState('All');
+  const [city, setCity] = useState('All');
+  const [cities, setCities] = useState([]);
+  const [recommended, setRecommended] = useState([]);
   const [page, setPage] = useState(1);
-  const [openMenu, setOpenMenu] = useState(null); // 'language' | 'genre' | 'date' | null
+  const [openMenu, setOpenMenu] = useState(null); // 'language' | 'genre' | 'date' | 'city' | null
   const filterBarRef = useRef(null);
 
   const load = async (targetPage = page) => {
@@ -81,6 +84,7 @@ export default function Movies() {
       if (language !== 'All') params.language = language;
       if (genre !== 'All') params.genre = genre;
       if (showDate !== 'All') params.date = showDate;
+      if (city !== 'All') params.city = city;
       const { data } = await api.get('/movies', { params });
       setMovies(data.movies);
       setAvailableDates(data.availableDates || []);
@@ -97,7 +101,18 @@ export default function Movies() {
       load(page);
     }, 150);
     return () => clearTimeout(timer);
-  }, [page, search, language, genre, showDate]);
+  }, [page, search, language, genre, showDate, city]);
+
+  useEffect(() => {
+    api
+      .get('/theatres')
+      .then(({ data }) => setCities(data.cities || []))
+      .catch(() => setCities([]));
+    api
+      .get('/movies/recommended')
+      .then(({ data }) => setRecommended(data.movies || []))
+      .catch(() => setRecommended([]));
+  }, []);
 
   useEffect(() => {
     const onDocClick = (e) => {
@@ -117,12 +132,13 @@ export default function Movies() {
   }, []);
 
   const hasFilters =
-    language !== 'All' || genre !== 'All' || showDate !== 'All' || search.trim() !== '';
+    language !== 'All' || genre !== 'All' || showDate !== 'All' || city !== 'All' || search.trim() !== '';
 
   const resetFilters = () => {
     setLanguage('All');
     setGenre('All');
     setShowDate('All');
+    setCity('All');
     setSearch('');
     setPage(1);
     setOpenMenu(null);
@@ -144,6 +160,39 @@ export default function Movies() {
       </div>
 
       <div className="filter-bar" ref={filterBarRef}>
+        <div className="filter-dropdown">
+          <button
+            type="button"
+            className={`filter-btn ${city !== 'All' ? 'active' : ''}`}
+            onClick={() => setOpenMenu((m) => (m === 'city' ? null : 'city'))}
+            aria-expanded={openMenu === 'city'}
+          >
+            <span>{city === 'All' ? 'City' : `City: ${city}`}</span>
+            <span className="filter-caret">▾</span>
+          </button>
+          {openMenu === 'city' && (
+            <div className="filter-panel" role="listbox" aria-label="Filter by city">
+              <div className="filter-panel-title">Choose your city</div>
+              <div className="filter-options">
+                {['All', ...cities].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`filter-chip ${city === c ? 'selected' : ''}`}
+                    onClick={() => {
+                      setCity(c);
+                      setPage(1);
+                      setOpenMenu(null);
+                    }}
+                  >
+                    {c === 'All' ? 'All Cities' : c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="filter-dropdown">
           <button
             type="button"
@@ -262,6 +311,29 @@ export default function Movies() {
           </button>
         )}
       </div>
+
+      {!hasFilters && !loading && recommended.length > 0 && (
+        <div className="recommended-section">
+          <div className="recommended-head">
+            <h2>{recommended[0]?.reason?.startsWith('Because') ? 'Recommended for you' : 'Popular right now'}</h2>
+            <span className="muted small">{recommended[0]?.reason}</span>
+          </div>
+          <div className="recommended-row">
+            {recommended.map((m) => (
+              <Link key={m._id} to={`/movies/${m._id}`} className="recommended-card">
+                <Poster movie={m} />
+                <div className="recommended-card-body">
+                  <h3>{m.title}</h3>
+                  <p className="muted small">
+                    {m.genre} · {m.language}
+                  </p>
+                  {m.ratingCount > 0 && <span className="movie-card-rating">★ {m.averageRating}/10</span>}
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {loading && <Loader label="Loading movies…" />}
       {error && <ErrorMsg message={error} onRetry={() => load(page)} />}
