@@ -17,8 +17,8 @@ A full-stack movie ticket booking system built with **MongoDB, Express.js, React
 - **Recommendations** — a "Recommended for you" row (`/api/movies/recommended`) suggests movies that share genre/language with what you rated 7+, with a *"Because you rated …"* reason; anonymous visitors see "Popular right now"
 - Interactive seat map (rows A–Z, 10 seats per row) with live availability
 - **Tiered seat pricing** — rows A–B *Silver / Classic*, C–E *Gold / Prime*, F+ *VIP / Recliner*, each with its own price set per show by the admin and clearly labelled in the seat map legend. Totals are computed **server-side from seat labels**, so prices cannot be tampered with in the browser
-- **Snacks & combos pre-order** — popcorn, drinks and couple combos can be added at checkout (qty 1–5 per item) and are snapshotted onto the booking and the e-ticket
-- **Promo codes** — percentage or flat discounts with a max-discount cap, minimum order value, expiry date and usage limit (`FIRST50`, `SAVE20`, `WELCOME10`). Validated server-side before seats are reserved
+- **Snacks & food pre-order** — a full food menu (popcorn, samosa, fries, burgers, sandwiches, cold drinks, cold coffee, tea, water, chocolate, family/couple/kids combos) in **Popcorn & Snacks / Beverages / Combos** categories with quantity steppers (1–5 per item), snapshotted onto the booking and the e-ticket. Food can be added or changed at the seat step **and** at the payment step
+- **Promo codes & coupons** — percentage or flat discounts with a max-discount cap, minimum order value, expiry date and usage limit (`FIRST50`, `SAVE20`, `WELCOME10`). Checkout shows every available coupon as a card with an **Apply** button (plus manual code entry), and coupons can be applied/removed at the payment step too; totals are always recomputed server-side
 - **Itemized price breakdown** — ticket subtotal, snacks, promo discount, 5% convenience fee, 18% tax and grand total, shown at checkout, on the payment page and on the ticket
 - **Overbooking prevention** via an atomic MongoDB check-and-reserve update — two concurrent requests can never grab the same seat
 - **Simulated payment step** — bookings start as `pending` with a 5-minute seat hold; only a successful payment (Card or UPI form) confirms them. Unpaid holds expire automatically and release the seats
@@ -161,7 +161,8 @@ Register on the app and choose the account type (User/Admin) on the registration
 | POST   | `/api/theatres`           | Admin  | Create theatre `{ city, name, screens }` |
 | PUT    | `/api/theatres/:id`       | Admin  | Update theatre                       |
 | DELETE | `/api/theatres/:id`       | Admin  | Delete theatre (blocked while shows exist) |
-| GET    | `/api/combos`             | Public | Snacks & combos catalogue            |
+| GET    | `/api/combos`             | Public | Food & beverage catalogue (categorised) |
+| GET    | `/api/promos`             | Public | Available coupon codes for checkout  |
 | GET    | `/api/promos/:code`       | Public | Validate a promo code (`?amount=` → discount preview) |
 | GET    | `/api/shows?movieId=&city=&theatreId=` | Public | List shows (filters optional) |
 | GET    | `/api/shows/:id`          | Public | Show detail + seat map + tier labels |
@@ -169,6 +170,7 @@ Register on the app and choose the account type (User/Admin) on the registration
 | PUT    | `/api/shows/:id`          | Admin  | Update show (overlap guard per screen) |
 | DELETE | `/api/shows/:id`          | Admin  | Delete show (blocked if confirmed bookings) |
 | POST   | `/api/bookings`           | Auth   | Reserve seats `{ showId, seats, addons, promoCode }` → pending booking with itemized totals |
+| PATCH  | `/api/bookings/:id`       | Owner  | Update add-ons / promo code on a pending booking (totals recomputed) |
 | GET    | `/api/bookings/my`        | Auth   | Own booking history                  |
 | GET    | `/api/bookings/:id`       | Owner/Admin | Single booking (for payment page) |
 | POST   | `/api/bookings/:id/pay`   | Owner  | Simulated payment `{ method: "card"\|"upi", … }` → confirms booking |

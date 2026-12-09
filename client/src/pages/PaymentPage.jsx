@@ -23,13 +23,30 @@ export default function PaymentPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [paying, setPaying] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(null);
+  const [combos, setCombos] = useState([]);
+  const [availablePromos, setAvailablePromos] = useState([]);
+  const [editAddons, setEditAddons] = useState({});
+  const [foodOpen, setFoodOpen] = useState(false);
+  const [promoInput, setPromoInput] = useState('');
+  const [extrasError, setExtrasError] = useState('');
+  const [updating, setUpdating] = useState(false);
 
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get(`/bookings/${id}`);
-      setBooking(data.booking);
+      const [bookingRes, combosRes, promosRes] = await Promise.all([
+        api.get(`/bookings/${id}`),
+        api.get('/combos'),
+        api.get('/promos'),
+      ]);
+      const b = bookingRes.data.booking;
+      setBooking(b);
+      setCombos(combosRes.data.combos || []);
+      setAvailablePromos(promosRes.data.promos || []);
+      setEditAddons(
+        Object.fromEntries((b.priceBreakdown?.addons || []).map((a) => [a.code, a.qty]))
+      );
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -52,6 +69,38 @@ export default function PaymentPage() {
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [booking?.status, booking?.expiresAt]);
+
+  const setEditQty = (code, qty) => {
+    setEditAddons((prev) => {
+      const next = { ...prev };
+      if (qty <= 0) delete next[code];
+      else next[code] = qty;
+      return next;
+    });
+  };
+
+  // Updates food add-ons and/or the promo code on the pending booking; the server
+  // recomputes the totals and returns the refreshed booking.
+  const updateOrder = async (promoCode) => {
+    setUpdating(true);
+    setExtrasError('');
+    try {
+      const { data } = await api.patch(`/bookings/${id}`, {
+        addons: Object.entries(editAddons).map(([code, qty]) => ({ code, qty })),
+        promoCode:
+          promoCode === undefined ? booking.priceBreakdown?.promoCode || null : promoCode,
+      });
+      setBooking(data.booking);
+      setEditAddons(
+        Object.fromEntries((data.booking.priceBreakdown?.addons || []).map((a) => [a.code, a.qty]))
+      );
+      setPromoInput('');
+    } catch (err) {
+      setExtrasError(apiError(err));
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   const validate = () => {
     const e = {};
@@ -191,6 +240,132 @@ export default function PaymentPage() {
               Seats held for {mins}:{secs}
             </p>
           )}
+
+          <div className="extras-card">
+            <button
+              type="button"
+              className="extras-toggle"
+              onClick={() => setFoodOpen((o) => !o)}
+              aria-expanded={foodOpen}
+            >
+              <strong>Add food &amp; beverages</strong>
+              <span className="muted small">
+                {foodOpen ? 'Hide' : Object.values(editAddons).reduce((s, q) => s + q, 0) > 0
+                  ? `${Object.values(editAddons).reduce((s, q) => s + q, 0)} item(s) in order`
+                  : 'Optional — pre-order now'}
+              </span>
+            </button>
+            {foodOpen && (
+              <div className="extras-body">
+                {combos.map((c) => {
+                  const qty = editAddons[c.code] || 0;
+                  return (
+                    <div key={c.code} className={`combo-card ${qty ? 'combo-selected' : ''}`}>
+                      <div className="combo-info">
+                        <strong>{c.name}</strong>
+                        <span className="muted small">{c.description}</span>
+                      </div>
+                      <div className="combo-actions">
+                        <span className="combo-price">₹{c.price}</span>
+                        {qty === 0 ? (
+                          <button type="button" className="btn btn-sm" onClick={() => setEditQty(c.code, 1)}>
+                            Add
+                          </button>
+                        ) : (
+                          <div className="qty-stepper">
+                            <button type="button" onClick={() => setEditQty(c.code, qty - 1)}>
+                              −
+                            </button>
+                            <span>{qty}</span>
+                            <button
+                              type="button"
+                              disabled={qty >= 5}
+                              onClick={() => setEditQty(c.code, qty + 1)}
+                            >
+                              +
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={updating}
+                  onClick={() => updateOrder()}
+                >
+                  {updating ? 'Updating…' : 'Update food in order'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="extras-card">
+            <div className="extras-toggle">
+              <strong>Unlock offers or apply promos</strong>
+              {booking.priceBreakdown?.promoCode ? (
+                <span className="promo-applied">
+                  {booking.priceBreakdown.promoCode} — you save ₹{booking.priceBreakdown.promoDiscount}
+                  <button
+                    type="button"
+                    className="promo-remove"
+                    aria-label="Remove promo"
+                    disabled={updating}
+                    onClick={() => updateOrder(null)}
+                  >
+                    ✕
+                  </button>
+                </span>
+              ) : (
+                <span className="muted small">Save on this booking</span>
+              )}
+            </div>
+            <div className="extras-body">
+              {availablePromos
+                .filter((p) => p.code !== booking.priceBreakdown?.promoCode)
+                .map((p) => (
+                  <div key={p.code} className="coupon-card">
+                    <div className="coupon-info">
+                      <strong className="coupon-code">{p.code}</strong>
+                      <span className="small">
+                        {p.description || (p.type === 'percent' ? `${p.value}% off` : `₹${p.value} off`)}
+                      </span>
+                      <span className="muted small coupon-terms">
+                        {p.minAmount > 0 ? `Min order ₹${p.minAmount}` : 'No minimum order'}
+                        {p.maxDiscount ? ` · max discount ₹${p.maxDiscount}` : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={updating}
+                      onClick={() => updateOrder(p.code)}
+                    >
+                      Apply
+                    </button>
+                  </div>
+                ))}
+              <div className="promo-row">
+                <input
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                  placeholder="Enter coupon code"
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={updating || !promoInput.trim()}
+                  onClick={() => updateOrder(promoInput.trim() || null)}
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {extrasError && <ErrorMsg message={extrasError} />}
         </div>
 
         <div className="pay-panel">

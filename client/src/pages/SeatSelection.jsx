@@ -25,6 +25,9 @@ export default function SeatSelection() {
   const [booked, setBooked] = useState([]);
   const [selected, setSelected] = useState([]);
   const [combos, setCombos] = useState([]);
+  const [foodCategories, setFoodCategories] = useState([]);
+  const [foodTab, setFoodTab] = useState('All');
+  const [availablePromos, setAvailablePromos] = useState([]);
   const [addons, setAddons] = useState({}); // code -> qty
   const [promoInput, setPromoInput] = useState('');
   const [promo, setPromo] = useState(null); // { code, discount, description }
@@ -38,7 +41,11 @@ export default function SeatSelection() {
     setLoading(true);
     setError('');
     try {
-      const [showRes, combosRes] = await Promise.all([api.get(`/shows/${id}`), api.get('/combos')]);
+      const [showRes, combosRes, promosRes] = await Promise.all([
+        api.get(`/shows/${id}`),
+        api.get('/combos'),
+        api.get('/promos'),
+      ]);
       const data = showRes.data;
       setShow(data.show);
       setSeatLabels(data.seatLabels);
@@ -50,6 +57,8 @@ export default function SeatSelection() {
       setBooked(data.bookedSeats);
       setSelected((prev) => prev.filter((s) => !data.bookedSeats.includes(s)));
       setCombos(combosRes.data.combos || []);
+      setFoodCategories(combosRes.data.categories || []);
+      setAvailablePromos(promosRes.data.promos || []);
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -107,7 +116,17 @@ export default function SeatSelection() {
   );
 
   const gross = ticketSubtotal + addonsTotal;
-  const promoDiscount = promo ? promo.discount : 0;
+  // Re-preview the discount live when quantities change (server recomputes on booking).
+  const promoBelowMin = !!promo?.minAmount && gross < promo.minAmount;
+  const promoDiscount = useMemo(() => {
+    if (!promo || promoBelowMin) return 0;
+    if (promo.type) {
+      let d = promo.type === 'percent' ? Math.round((gross * promo.value) / 100) : promo.value;
+      if (promo.maxDiscount != null) d = Math.min(d, promo.maxDiscount);
+      return Math.min(d, gross);
+    }
+    return promo.discount || 0;
+  }, [promo, gross, promoBelowMin]);
   const subtotal = Math.max(0, gross - promoDiscount);
   const convenienceFee = Math.round(subtotal * feeRate);
   const tax = Math.round(subtotal * taxRate);
@@ -132,8 +151,8 @@ export default function SeatSelection() {
     return Array.from(grouped.values());
   }, [selected, seatTiers, seatPrices, tierLabels]);
 
-  const applyPromo = async () => {
-    const code = promoInput.trim();
+  const applyPromo = async (codeOverride) => {
+    const code = (codeOverride ?? promoInput).trim();
     setPromoError('');
     if (!code) {
       setPromo(null);
@@ -145,12 +164,19 @@ export default function SeatSelection() {
         params: { amount: gross },
       });
       setPromo(data);
+      setPromoInput(data.code);
     } catch (err) {
       setPromo(null);
       setPromoError(apiError(err));
     } finally {
       setPromoChecking(false);
     }
+  };
+
+  const removePromo = () => {
+    setPromo(null);
+    setPromoInput('');
+    setPromoError('');
   };
 
   const confirm = async () => {
@@ -205,6 +231,9 @@ export default function SeatSelection() {
       {started && <ErrorMsg message="This show has already started. Booking is closed." />}
       {error && <ErrorMsg message={error} />}
 
+      <h2 className="section-title step-title">
+        <span className="step-num">1</span> Choose your seats
+      </h2>
       <div className="screen-bar">SCREEN</div>
 
       <div className="seat-map">
@@ -244,41 +273,91 @@ export default function SeatSelection() {
         <span><i className="seat seat-recliner" /> {tierLabels.recliner} ₹{show.pricing?.recliner}</span>
       </div>
 
-      <h2 className="section-title">Snacks &amp; Combos (pre-order)</h2>
+      <h2 className="section-title step-title">
+        <span className="step-num">2</span> Grab a bite!{' '}
+        <span className="muted small">— food &amp; beverages, pre-order and collect at your seat</span>
+      </h2>
+      {foodCategories.length > 0 && (
+        <div className="tabs food-tabs">
+          {['All', ...foodCategories].map((cat) => (
+            <button
+              key={cat}
+              className={foodTab === cat ? 'tab active' : 'tab'}
+              onClick={() => setFoodTab(cat)}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="combo-grid">
-        {combos.map((c) => (
-          <div key={c.code} className={`combo-card ${addons[c.code] ? 'combo-selected' : ''}`}>
-            <div className="combo-info">
-              <strong>{c.name}</strong>
-              <span className="muted small">{c.description}</span>
-            </div>
-            <div className="combo-actions">
-              <span className="combo-price">₹{c.price}</span>
-              <div className="qty-stepper">
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  disabled={!addons[c.code]}
-                  onClick={() => setQty(c.code, (addons[c.code] || 0) - 1)}
-                >
-                  −
-                </button>
-                <span>{addons[c.code] || 0}</span>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  disabled={(addons[c.code] || 0) >= 5}
-                  onClick={() => setQty(c.code, (addons[c.code] || 0) + 1)}
-                >
-                  +
-                </button>
+        {combos
+          .filter((c) => foodTab === 'All' || c.category === foodTab)
+          .map((c) => {
+            const qty = addons[c.code] || 0;
+            return (
+              <div key={c.code} className={`combo-card ${qty ? 'combo-selected' : ''}`}>
+                <div className="combo-info">
+                  <strong>{c.name}</strong>
+                  <span className="muted small">{c.description}</span>
+                </div>
+                <div className="combo-actions">
+                  <span className="combo-price">₹{c.price}</span>
+                  {qty === 0 ? (
+                    <button type="button" className="btn btn-sm" onClick={() => setQty(c.code, 1)}>
+                      Add
+                    </button>
+                  ) : (
+                    <div className="qty-stepper">
+                      <button type="button" onClick={() => setQty(c.code, qty - 1)}>
+                        −
+                      </button>
+                      <span>{qty}</span>
+                      <button type="button" disabled={qty >= 5} onClick={() => setQty(c.code, qty + 1)}>
+                        +
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
-        ))}
+            );
+          })}
       </div>
 
-      <h2 className="section-title">Promo code</h2>
+      <h2 className="section-title step-title">
+        <span className="step-num">3</span> Offers &amp; coupons
+      </h2>
+      {availablePromos.length > 0 && (
+        <div className="coupon-list">
+          {availablePromos.map((p) => (
+            <div key={p.code} className={`coupon-card ${promo?.code === p.code ? 'coupon-applied' : ''}`}>
+              <div className="coupon-info">
+                <strong className="coupon-code">{p.code}</strong>
+                <span className="small">
+                  {p.description ||
+                    (p.type === 'percent' ? `${p.value}% off` : `₹${p.value} off`)}
+                </span>
+                <span className="muted small coupon-terms">
+                  {p.minAmount > 0 ? `Min order ₹${p.minAmount}` : 'No minimum order'}
+                  {p.maxDiscount ? ` · max discount ₹${p.maxDiscount}` : ''}
+                  {p.expiresAt
+                    ? ` · valid till ${new Date(p.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+                    : ''}
+                </span>
+              </div>
+              {promo?.code === p.code ? (
+                <button type="button" className="btn btn-outline btn-sm" onClick={removePromo}>
+                  Remove
+                </button>
+              ) : (
+                <button type="button" className="btn btn-sm" disabled={promoChecking} onClick={() => applyPromo(p.code)}>
+                  Apply
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="promo-row">
         <input
           value={promoInput}
@@ -287,14 +366,22 @@ export default function SeatSelection() {
             setPromo(null);
             setPromoError('');
           }}
-          placeholder="e.g. FIRST50"
+          placeholder="Enter coupon code (e.g. FIRST50)"
         />
-        <button type="button" className="btn btn-outline" disabled={promoChecking} onClick={applyPromo}>
+        <button type="button" className="btn btn-outline" disabled={promoChecking} onClick={() => applyPromo()}>
           {promoChecking ? 'Checking…' : 'Apply'}
         </button>
         {promo && (
           <span className="promo-applied">
-            {promo.code} applied — you save ₹{promo.discount}
+            {promo.code} applied — you save ₹{promoDiscount}
+            <button type="button" className="promo-remove" onClick={removePromo} aria-label="Remove promo">
+              ✕
+            </button>
+          </span>
+        )}
+        {promoBelowMin && (
+          <span className="field-error">
+            {promo.code} needs a minimum order of ₹{promo.minAmount} — add more items to use it.
           </span>
         )}
         {promoError && <span className="field-error">{promoError}</span>}

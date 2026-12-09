@@ -16,11 +16,33 @@ import { sendTicketEmail } from '../utils/sendTicketEmail.js';
 import { sendCancellationEmail } from '../utils/sendCancellationEmail.js';
 import { getCombo } from '../utils/combos.js';
 import { resolvePromo } from '../utils/promos.js';
+import PromoCode from '../models/PromoCode.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 const router = Router();
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// F&B add-ons are validated against the fixed catalogue, never client prices.
+const parseAddons = (addons) => {
+  if (!Array.isArray(addons)) return { error: 'addons must be an array of { code, qty }.' };
+  const addonItems = [];
+  for (const a of addons) {
+    const combo = getCombo(a?.code);
+    if (!combo) {
+      return { error: `Unknown add-on: ${a?.code || '(missing code)'}.` };
+    }
+    const qty = Number(a.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 5) {
+      return { error: `Quantity for ${combo.name} must be between 1 and 5.` };
+    }
+    if (addonItems.some((i) => i.code === combo.code)) {
+      return { error: `Duplicate add-on: ${combo.name}.` };
+    }
+    addonItems.push({ code: combo.code, name: combo.name, qty, unitPrice: combo.price });
+  }
+  return { addonItems };
+};
 
 const populateBooking = [
   { path: 'show', populate: [{ path: 'movie' }, { path: 'theatre', select: 'city name' }] },
@@ -46,24 +68,9 @@ router.post(
       return res.status(400).json({ message: 'Duplicate seats in selection.' });
     }
 
-    // F&B add-ons are validated against the fixed catalogue, never client prices.
-    if (!Array.isArray(addons)) {
-      return res.status(400).json({ message: 'addons must be an array of { code, qty }.' });
-    }
-    const addonItems = [];
-    for (const a of addons) {
-      const combo = getCombo(a?.code);
-      if (!combo) {
-        return res.status(400).json({ message: `Unknown add-on: ${a?.code || '(missing code)'}.` });
-      }
-      const qty = Number(a.qty);
-      if (!Number.isInteger(qty) || qty < 1 || qty > 5) {
-        return res.status(400).json({ message: `Quantity for ${combo.name} must be between 1 and 5.` });
-      }
-      if (addonItems.some((i) => i.code === combo.code)) {
-        return res.status(400).json({ message: `Duplicate add-on: ${combo.name}.` });
-      }
-      addonItems.push({ code: combo.code, name: combo.name, qty, unitPrice: combo.price });
+    const { addonItems, error: addonError } = parseAddons(addons);
+    if (addonError) {
+      return res.status(400).json({ message: addonError });
     }
 
     const show = await Show.findById(showId)
@@ -247,6 +254,57 @@ router.get(
       return res.status(403).json({ message: 'You can only view your own bookings.' });
     }
     res.json({ booking });
+  })
+);
+
+// PATCH /api/bookings/:id — owner: update F&B add-ons and/or promo code on a pending
+// booking (e.g. from the payment page); totals are recomputed server-side
+router.patch(
+  '/:id',
+  protect,
+  asyncHandler(async (req, res) => {
+    await expirePendingBookings();
+    const booking = await Booking.findById(req.params.id).populate(populateBooking);
+    if (!booking) return res.status(404).json({ message: 'Booking not found.' });
+    if (String(booking.user._id) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'You can only modify your own bookings.' });
+    }
+    if (booking.status !== 'pending') {
+      return res.status(400).json({
+        message: 'Only pending bookings can be updated. This one is already ' + booking.status + '.',
+      });
+    }
+
+    const { addons = [], promoCode = null } = req.body;
+    const { addonItems, error: addonError } = parseAddons(addons);
+    if (addonError) return res.status(400).json({ message: addonError });
+
+    const show = booking.show;
+    const baseTotals = buildOrderTotals({ show, seats: booking.seats, addons: addonItems });
+    const { promo, error: promoError } = await resolvePromo(
+      promoCode ? String(promoCode) : null,
+      baseTotals.ticketSubtotal + baseTotals.addonsTotal
+    );
+    if (promoError) return res.status(400).json({ message: promoError });
+    const priceBreakdown = promo
+      ? buildOrderTotals({ show, seats: booking.seats, addons: addonItems, promo })
+      : baseTotals;
+
+    const oldCode = booking.priceBreakdown?.promoCode || null;
+    const newCode = promo ? promo.code : null;
+    booking.priceBreakdown = priceBreakdown;
+    booking.totalAmount = priceBreakdown.grandTotal;
+    await booking.save();
+
+    if (oldCode !== newCode) {
+      if (oldCode) {
+        await PromoCode.updateOne({ code: oldCode, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+      }
+      if (newCode) {
+        await promo.updateOne({ $inc: { usedCount: 1 } });
+      }
+    }
+    res.json({ booking: await booking.populate(populateBooking) });
   })
 );
 

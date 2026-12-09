@@ -596,7 +596,22 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   border-radius: 999px;
 }
 
-/* Snacks & combos */
+/* Checkout steps, snacks & coupons */
+.step-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.food-tabs { margin-bottom: 12px; flex-wrap: wrap; }
 .combo-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -655,6 +670,73 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
 }
 .promo-line { color: var(--green); }
 .refund-note { color: var(--green); font-size: 0.85rem; margin: 4px 0; }
+.promo-remove {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0 2px;
+  margin-left: 4px;
+}
+.promo-remove:hover { color: var(--text); }
+
+/* Coupon cards */
+.coupon-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.coupon-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.coupon-card.coupon-applied { border-style: solid; border-color: var(--green); }
+.coupon-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.coupon-code {
+  color: var(--gold);
+  letter-spacing: 1px;
+  font-size: 0.95rem;
+}
+.coupon-terms { font-size: 0.72rem; }
+
+/* Payment-page extras (food & offers) */
+.extras-card {
+  margin-top: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.extras-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 12px 14px;
+  cursor: pointer;
+  text-align: left;
+}
+.extras-toggle:hover { background: rgba(255, 255, 255, 0.03); }
+.extras-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+.extras-body .combo-card { background: var(--surface); }
+.extras-body .coupon-list { margin-bottom: 0; }
 
 /* Recommendations */
 .recommended-section { margin: 10px 0 26px; }
