@@ -1,0 +1,32 @@
+# Render blueprint: deploys the backend API as a Web Service.
+# Frontend (client/) is deployed separately on Vercel.
+services:
+  - type: web
+    name: movie-booking-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      # Database — use a MongoDB Atlas connection string (mongodb+srv://...)
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      # Set to the Vercel frontend URL after the first Vercel deploy, e.g.
+      # https://movie-booking-system.vercel.app  (update in Render env after Vercel gives you the URL)
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: SITE_NAME
+        value: Movie Booking System
+      - key: NODE_ENV
+        value: production
+      # Optional: SMTP for ticket emails (leave unset to skip sending)
+      # - key: SMTP_HOST
+      # - key: SMTP_PORT
+      # - key: SMTP_USER
+      # - key: SMTP_PASS
+      # - key: MAIL_FROM

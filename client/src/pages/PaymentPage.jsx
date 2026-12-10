@@ -181,7 +181,12 @@ export default function PaymentPage() {
 
   return (
     <div className="payment-page">
-      <h1>Complete payment</h1>
+      <div className="page-head">
+        <h1>Complete payment</h1>
+        <Link className="btn btn-outline btn-sm" to={`/movies/${show.movie?._id}`}>
+          ← Back to shows
+        </Link>
+      </div>
       <div className="payment-grid">
         <div className="order-summary">
           <h3>Order summary</h3>
