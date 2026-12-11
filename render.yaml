@@ -24,7 +24,10 @@ services:
         value: Movie Booking System
       - key: NODE_ENV
         value: production
-      # Optional: SMTP for ticket emails (leave unset to skip sending)
+      # Optional: ticket emails. Use Resend on Render (HTTPS, free tier safe —
+      # Render blocks outbound SMTP ports 25/465/587). Leave unset to skip sending.
+      # - key: RESEND_API_KEY
+      # Local-dev SMTP alternative (not reachable from Render free tier):
       # - key: SMTP_HOST
       # - key: SMTP_PORT
       # - key: SMTP_USER

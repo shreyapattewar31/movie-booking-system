@@ -1,19 +1,14 @@
-import { createSmtpTransport, escapeHtml, smtpTarget } from './sendTicketEmail.js';
+import { escapeHtml } from './sendTicketEmail.js';
+import { sendMail, emailTransportLabel } from './mailer.js';
 
 // Sent when a booking is cancelled: confirms seat release and states the refund.
-export const sendCancellationEmail = async (booking, { transporter: customTransporter } = {}) => {
+export const sendCancellationEmail = async (booking) => {
   const recipient = booking.user?.email;
   if (!recipient) {
     return { sent: false, reason: 'Recipient email missing' };
   }
 
-  const transporter = customTransporter || createSmtpTransport();
-  if (!transporter) {
-    return { sent: false, reason: 'SMTP not configured' };
-  }
-
   const siteName = process.env.SITE_NAME?.trim() || 'Movie Booking System';
-  const from = process.env.MAIL_FROM?.trim() || process.env.SMTP_USER?.trim() || `${siteName} <no-reply@movie-booking.local>`;
   const userName = booking.user?.name || 'Guest';
   const movieTitle = booking.movieTitle || booking.show?.movie?.title || 'Movie';
   const showDate = booking.showDate || booking.show?.date || '';
@@ -71,19 +66,16 @@ export const sendCancellationEmail = async (booking, { transporter: customTransp
     </div>
   `;
 
-  try {
-    const info = await transporter.sendMail({
-      from,
-      to: recipient,
-      subject: `${siteName}: booking cancelled — ${movieTitle} (${booking.ticketCode || booking._id})`,
-      text,
-      html,
-    });
-    return { sent: true, messageId: info?.messageId };
-  } catch (err) {
+  const result = await sendMail({
+    to: recipient,
+    subject: `${siteName}: booking cancelled — ${movieTitle} (${booking.ticketCode || booking._id})`,
+    text,
+    html,
+  });
+  if (!result.sent) {
     console.warn(
-      `[CancelEmail] Failed to send email to ${recipient} for booking ${booking._id} via ${smtpTarget()}: ${err.message}`
+      `[CancelEmail] Failed to send email to ${recipient} for booking ${booking._id} via ${emailTransportLabel()}: ${result.reason}`
     );
-    return { sent: false, reason: err.message };
   }
+  return result;
 };

@@ -1,5 +1,5 @@
-import nodemailer from 'nodemailer';
 import QRCode from 'qrcode';
+import { sendMail, emailTransportLabel } from './mailer.js';
 
 const formatTime12h = (hhmm) => {
   if (!hhmm || !hhmm.includes(':')) return hhmm || '';
@@ -44,33 +44,7 @@ export const generateTicketQrBuffer = async (booking) => {
   });
 };
 
-export const createSmtpTransport = () => {
-  const host = process.env.SMTP_HOST?.trim();
-  if (!host) return null;
-
-  const port = Number(process.env.SMTP_PORT) || 587;
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS;
-
-  if ((user && !pass) || (!user && pass)) {
-    return null;
-  }
-
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    ...(user && pass ? { auth: { user, pass } } : {}),
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 15000,
-  });
-};
-
-export const smtpTarget = () =>
-  `${process.env.SMTP_HOST?.trim()}:${Number(process.env.SMTP_PORT) || 587}`;
-
-export const sendTicketEmail = async (booking, { transporter: customTransporter } = {}) => {
+export const sendTicketEmail = async (booking) => {
   let qrBuffer;
   try {
     qrBuffer = await generateTicketQrBuffer(booking);
@@ -85,14 +59,6 @@ export const sendTicketEmail = async (booking, { transporter: customTransporter 
     return { sent: false, qrBuffer, reason: 'Recipient email missing' };
   }
 
-  const transporter = customTransporter || createSmtpTransport();
-  if (!transporter) {
-    console.warn(
-      `[TicketEmail] SMTP is not configured (set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS); skipping email for booking ${booking._id}.`
-    );
-    return { sent: false, qrBuffer, reason: 'SMTP not configured' };
-  }
-
   const show = booking.show || {};
   const movie = show.movie || {};
   const movieTitle = booking.movieTitle || movie.title || 'Movie';
@@ -103,7 +69,6 @@ export const sendTicketEmail = async (booking, { transporter: customTransporter 
   const seats = (booking.seats || []).join(', ');
   const ticketCode = booking.ticketCode || String(booking._id);
   const siteName = process.env.SITE_NAME?.trim() || 'Movie Booking System';
-  const from = process.env.MAIL_FROM?.trim() || process.env.SMTP_USER?.trim() || `${siteName} <no-reply@movie-booking.local>`;
   const pb = booking.priceBreakdown || {};
   const addonItems = Array.isArray(pb.addons) ? pb.addons.filter((a) => a.qty > 0) : [];
   const snacksLine = addonItems.length
@@ -186,27 +151,26 @@ export const sendTicketEmail = async (booking, { transporter: customTransporter 
     </div>
   `;
 
-  try {
-    const info = await transporter.sendMail({
-      from,
-      to: recipient,
-      subject: `Your ${siteName} Ticket: ${movieTitle} (${ticketCode})`,
-      text,
-      html,
-      attachments: [
-        {
-          filename: `${ticketCode}.png`,
-          content: qrBuffer,
-          contentType: 'image/png',
-          cid: 'ticket-qr@movie-booking',
-        },
-      ],
-    });
-    return { sent: true, messageId: info?.messageId, qrBuffer };
-  } catch (err) {
+  const result = await sendMail({
+    to: recipient,
+    subject: `Your ${siteName} Ticket: ${movieTitle} (${ticketCode})`,
+    text,
+    html,
+    attachments: [
+      {
+        filename: `${ticketCode}.png`,
+        content: qrBuffer,
+        contentType: 'image/png',
+        cid: 'ticket-qr@movie-booking',
+      },
+    ],
+  });
+
+  if (!result.sent) {
     console.warn(
-      `[TicketEmail] Failed to send email to ${recipient} for booking ${booking._id} via ${smtpTarget()}: ${err.message}`
+      `[TicketEmail] Failed to send email to ${recipient} for booking ${booking._id} via ${emailTransportLabel()}: ${result.reason}`
     );
-    return { sent: false, qrBuffer, reason: err.message };
+    return { sent: false, qrBuffer, reason: result.reason };
   }
+  return { sent: true, messageId: result.messageId, qrBuffer };
 };

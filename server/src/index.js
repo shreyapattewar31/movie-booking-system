@@ -24,6 +24,7 @@ import theatreRoutes from './routes/theatres.js';
 import comboRoutes from './routes/combos.js';
 import promoRoutes from './routes/promos.js';
 import { notFound, errorHandler } from './middleware/error.js';
+import { emailTransportLabel } from './utils/mailer.js';
 
 const app = express();
 
@@ -56,14 +57,9 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-// One-line SMTP diagnostic so misconfigured env values are visible in the logs.
-const smtpHost = process.env.SMTP_HOST?.trim();
-const smtpPort = Number(process.env.SMTP_PORT) || 587;
-console.log(
-  smtpHost
-    ? `[SMTP] ${smtpHost}:${smtpPort} (secure=${smtpPort === 465}, auth=${process.env.SMTP_USER && process.env.SMTP_PASS ? 'on' : 'off'})`
-    : '[SMTP] not configured — ticket emails will be skipped'
-);
+// One-line email diagnostic so misconfigured env values are visible in the logs.
+// Resend (HTTPS) is preferred; SMTP is only reachable outside Render's free tier.
+console.log(`[Email] transport: ${emailTransportLabel()}`);
 
 connectDB().then(() => {
   const server = app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
