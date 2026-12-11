@@ -18,16 +18,24 @@ export const AuthProvider = ({ children }) => {
     setUser(user);
   };
 
-  const login = async (email, password) => {
-    const { data } = await api.post('/auth/login', { email, password });
+  // Step 1: ask the server to email a one-time code.
+  // payload = { purpose: 'login', identifier } or { purpose: 'register', name, email, mobile, state?, city?, pincode? }
+  const requestOtp = async (payload) => {
+    const { data } = await api.post('/auth/otp/request', payload);
+    return data;
+  };
+
+  // Step 2: verify the code; on success the session is saved.
+  // payload = { purpose, identifier, code }
+  const verifyOtp = async (payload) => {
+    const { data } = await api.post('/auth/otp/verify', payload);
     saveSession(data);
     return data.user;
   };
 
-  const register = async (payload) => {
-    const { data } = await api.post('/auth/register', payload);
-    saveSession(data);
-    return data.user;
+  const updateLocalUser = (nextUser) => {
+    localStorage.setItem('user', JSON.stringify(nextUser));
+    setUser(nextUser);
   };
 
   const logout = () => {
@@ -37,7 +45,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
+    <AuthContext.Provider value={{ user, requestOtp, verifyOtp, updateLocalUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

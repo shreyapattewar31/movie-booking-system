@@ -5,7 +5,7 @@ import Modal from '../../components/Modal';
 import Pagination from '../../components/Pagination';
 import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
 
-const emptyForm = { title: '', genre: '', duration: '', language: '', description: '', posterUrl: '' };
+const emptyForm = { title: '', genre: '', duration: '', language: '', description: '', posterUrl: '', keywords: '' };
 
 export default function AdminMovies() {
   const [movies, setMovies] = useState([]);
@@ -55,6 +55,7 @@ export default function AdminMovies() {
       language: m.language,
       description: m.description,
       posterUrl: m.posterUrl || '',
+      keywords: (m.keywords || []).join(', '),
     });
     setFormErrors({});
     setModalError('');
@@ -78,7 +79,11 @@ export default function AdminMovies() {
     setModalError('');
     if (!validate()) return;
     setSaving(true);
-    const payload = { ...form, duration: Number(form.duration) };
+    const payload = {
+      ...form,
+      duration: Number(form.duration),
+      keywords: form.keywords.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    };
     try {
       if (editing) {
         await api.put(`/movies/${editing._id}`, payload);
@@ -183,6 +188,10 @@ export default function AdminMovies() {
               Description
               <textarea rows="3" value={form.description} onChange={set('description')} />
               {formErrors.description && <span className="field-error">{formErrors.description}</span>}
+            </label>
+            <label>
+              Keywords (comma-separated — powers the keyword pages)
+              <input value={form.keywords} onChange={set('keywords')} placeholder="e.g. superhero, multiverse, 3d" />
             </label>
             <button className="btn btn-block" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Add movie'}

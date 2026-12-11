@@ -2,17 +2,17 @@
  * One-shot script: creates or upserts a single admin account.
  * Run with:  npm run create-admin
  *
- * Credentials are read from environment variables so they never appear in
- * shell history. Set them before running:
+ * Accounts no longer use passwords — sign-in happens with an email OTP — so
+ * only an email is required. Credentials are read from environment variables:
  *
  *   Windows PowerShell:
- *     $env:ADMIN_EMAIL="admin@example.com"; $env:ADMIN_PASSWORD="StrongPass1!"; $env:ADMIN_NAME="Admin"
+ *     $env:ADMIN_EMAIL="admin@example.com"; $env:ADMIN_NAME="Admin"
  *     npm run create-admin
  *
  *   Unix/macOS:
- *     ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=StrongPass1! ADMIN_NAME=Admin npm run create-admin
+ *     ADMIN_EMAIL=admin@example.com ADMIN_NAME=Admin npm run create-admin
  *
- * If the email already exists its role is promoted to 'admin' (password unchanged).
+ * If the email already exists its role is promoted to 'admin'.
  * If it does not exist a new account is created.
  */
 import 'dotenv/config';
@@ -21,7 +21,6 @@ import connectDB from './config/db.js';
 import User from './models/User.js';
 
 const email = process.env.ADMIN_EMAIL?.toLowerCase().trim();
-const password = process.env.ADMIN_PASSWORD;
 const name = process.env.ADMIN_NAME || 'Admin';
 
 if (!email) {
@@ -41,13 +40,8 @@ if (existing) {
     console.log(`"${email}" promoted to admin.`);
   }
 } else {
-  if (!password || password.length < 6) {
-    console.error('ERROR: ADMIN_PASSWORD must be at least 6 characters when creating a new account.');
-    await mongoose.disconnect();
-    process.exit(1);
-  }
-  await User.create({ name, email, password, role: 'admin' });
-  console.log(`Admin account created: ${email}`);
+  await User.create({ name, email, role: 'admin' });
+  console.log(`Admin account created: ${email} (login with an email OTP)`);
 }
 
 await mongoose.disconnect();

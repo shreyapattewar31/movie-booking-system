@@ -23,6 +23,8 @@ import adminRoutes from './routes/admin.js';
 import theatreRoutes from './routes/theatres.js';
 import comboRoutes from './routes/combos.js';
 import promoRoutes from './routes/promos.js';
+import locationRoutes from './routes/locations.js';
+import blogRoutes from './routes/blogs.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import { emailTransportLabel } from './utils/mailer.js';
 
@@ -51,6 +53,8 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/theatres', theatreRoutes);
 app.use('/api/combos', comboRoutes);
 app.use('/api/promos', promoRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/blogs', blogRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

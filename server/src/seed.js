@@ -4,6 +4,7 @@ import connectDB from './config/db.js';
 import Movie from './models/Movie.js';
 import Show from './models/Show.js';
 import Booking from './models/Booking.js';
+import Blog from './models/Blog.js';
 
 const dateFromToday = (offset) => {
   const d = new Date();
@@ -18,7 +19,7 @@ const seed = async () => {
   await connectDB();
 
   // Registered accounts are preserved; only catalogue data is reseeded.
-  await Promise.all([Movie.deleteMany({}), Show.deleteMany({}), Booking.deleteMany({})]);
+  await Promise.all([Movie.deleteMany({}), Show.deleteMany({}), Booking.deleteMany({}), Blog.deleteMany({})]);
 
   const movies = await Movie.create([
     {
@@ -161,6 +162,30 @@ const seed = async () => {
     return true;
   });
   await Show.create(uniqueShows);
+
+  await Blog.create([
+    {
+      title: 'How to book movie tickets online in under a minute',
+      excerpt: 'From picking a show to grabbing the best seat — a quick walkthrough of the booking flow.',
+      tags: ['booking', 'guide', 'tickets'],
+      content:
+        'Booking a movie should be as easy as buying popcorn. Start from the Movies page, pick a film, choose a showtime that fits your day, and select your seats on the interactive map.\n\nSilver, Gold and Recliner tiers are priced separately, so you always know what you are paying for. Add snacks, apply a promo code if you have one, and pay — your ticket with a QR code lands in My Bookings and in your inbox.',
+    },
+    {
+      title: 'Picking the perfect seat: silver, gold or recliner?',
+      excerpt: 'Every screen has three seat tiers. Here is how to choose between them.',
+      tags: ['seats', 'guide', 'theatres'],
+      content:
+        'Silver seats sit towards the back corners — great on a budget. Gold seats are centre hall, the sweet spot for picture and sound. Recliners are usually the front rows with full legroom, best for long blockbusters.\n\nTip: for 3D and action films, centre Gold rows give the most immersive view without straining your neck.',
+    },
+    {
+      title: 'This week at the box office',
+      excerpt: 'The releases, the language options and the showtimes worth your weekend.',
+      tags: ['box-office', 'movies', 'weekly'],
+      content:
+        'Big spectacles, regional gems and a couple of re-releases — the weekly line-up has something for every mood. Filter the Movies page by language or genre to narrow it down, and check out ratings from other viewers before you book.\n\nGot an opinion after watching? Rate the film out of 10 on its movie page and help fellow moviegoers decide.',
+    },
+  ]);
 
   console.log('Seed complete.');
   console.log('All new registrations default to role "user".');

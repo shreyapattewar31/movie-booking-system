@@ -6,13 +6,19 @@ import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
 
 const emptyForm = {
   city: '',
+  state: '',
   name: '',
+  address: '',
+  pincode: '',
+  lat: '',
+  lng: '',
   screens: 'Screen 1, Screen 2, Screen 3',
 };
 
 export default function AdminTheatres() {
   const [theatres, setTheatres] = useState([]);
   const [cities, setCities] = useState([]);
+  const [stateNames, setStateNames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -38,6 +44,10 @@ export default function AdminTheatres() {
 
   useEffect(() => {
     load();
+    api
+      .get('/locations')
+      .then(({ data }) => setStateNames(data.states || []))
+      .catch(() => setStateNames([]));
   }, []);
 
   const openAdd = () => {
@@ -52,7 +62,12 @@ export default function AdminTheatres() {
     setEditing(t);
     setForm({
       city: t.city,
+      state: t.state || '',
       name: t.name,
+      address: t.address || '',
+      pincode: t.pincode || '',
+      lat: t.lat ?? '',
+      lng: t.lng ?? '',
       screens: (t.screens || []).join(', '),
     });
     setFormErrors({});
@@ -64,6 +79,13 @@ export default function AdminTheatres() {
     const e = {};
     if (!form.city.trim()) e.city = 'City is required.';
     if (!form.name.trim()) e.name = 'Theatre name is required.';
+    if (form.pincode && !/^[1-9]\d{5}$/.test(form.pincode.trim())) e.pincode = 'PIN code must be 6 digits.';
+    if (form.lat !== '' && (Number.isNaN(Number(form.lat)) || Number(form.lat) < -90 || Number(form.lat) > 90)) {
+      e.lat = 'Latitude must be between -90 and 90.';
+    }
+    if (form.lng !== '' && (Number.isNaN(Number(form.lng)) || Number(form.lng) < -180 || Number(form.lng) > 180)) {
+      e.lng = 'Longitude must be between -180 and 180.';
+    }
     const screens = form.screens.split(',').map((s) => s.trim()).filter(Boolean);
     if (screens.length === 0) e.screens = 'Add at least one screen.';
     setFormErrors(e);
@@ -77,7 +99,12 @@ export default function AdminTheatres() {
     setSaving(true);
     const payload = {
       city: form.city.trim(),
+      state: form.state,
       name: form.name.trim(),
+      address: form.address.trim(),
+      pincode: form.pincode.trim(),
+      lat: form.lat === '' ? null : Number(form.lat),
+      lng: form.lng === '' ? null : Number(form.lng),
       screens: form.screens.split(',').map((s) => s.trim()).filter(Boolean),
     };
     try {
@@ -138,8 +165,11 @@ export default function AdminTheatres() {
           <tbody>
             {theatres.map((t) => (
               <tr key={t._id}>
-                <td><strong>{t.city}</strong></td>
-                <td>{t.name}</td>
+                <td><strong>{t.city}</strong>{t.state && <span className="muted small"> · {t.state}</span>}</td>
+                <td>
+                  {t.name}
+                  {t.lat != null && t.lng != null && <span className="badge badge-success" style={{ marginLeft: 8 }}>geo-tagged</span>}
+                </td>
                 <td className="muted small">{(t.screens || []).join(', ')}</td>
                 <td className="row-actions">
                   <button className="btn btn-outline btn-sm" onClick={() => openEdit(t)}>Edit</button>
@@ -170,6 +200,38 @@ export default function AdminTheatres() {
                 Theatre name
                 <input value={form.name} onChange={set('name')} placeholder="e.g. PVR Icon: Andheri" />
                 {formErrors.name && <span className="field-error">{formErrors.name}</span>}
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                State
+                <select value={form.state} onChange={set('state')}>
+                  <option value="">Select state</option>
+                  {stateNames.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                PIN code
+                <input value={form.pincode} onChange={set('pincode')} placeholder="6-digit PIN" maxLength={6} />
+                {formErrors.pincode && <span className="field-error">{formErrors.pincode}</span>}
+              </label>
+            </div>
+            <label>
+              Address
+              <input value={form.address} onChange={set('address')} placeholder="Street, area, landmark" maxLength={240} />
+            </label>
+            <div className="form-row">
+              <label>
+                Latitude (geo tag)
+                <input value={form.lat} onChange={set('lat')} placeholder="e.g. 19.0760" />
+                {formErrors.lat && <span className="field-error">{formErrors.lat}</span>}
+              </label>
+              <label>
+                Longitude (geo tag)
+                <input value={form.lng} onChange={set('lng')} placeholder="e.g. 72.8777" />
+                {formErrors.lng && <span className="field-error">{formErrors.lng}</span>}
               </label>
             </div>
             <label>

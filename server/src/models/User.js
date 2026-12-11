@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import { isValidMobile, isValidPincode, STATE_NAMES } from '../data/indiaLocations.js';
 
 const userSchema = new mongoose.Schema(
   {
@@ -17,11 +17,39 @@ const userSchema = new mongoose.Schema(
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email'],
     },
-    password: {
+    mobile: {
       type: String,
-      required: [true, 'Password is required'],
-      minlength: [6, 'Password must be at least 6 characters'],
-      select: false,
+      unique: true,
+      sparse: true,
+      trim: true,
+      validate: {
+        validator: (v) => !v || isValidMobile(v),
+        message: 'Please provide a valid 10-digit Indian mobile number',
+      },
+    },
+    state: {
+      type: String,
+      trim: true,
+      default: '',
+      validate: {
+        validator: (v) => !v || STATE_NAMES.includes(v),
+        message: 'Please choose a state from the list',
+      },
+    },
+    city: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 60,
+    },
+    pincode: {
+      type: String,
+      trim: true,
+      default: '',
+      validate: {
+        validator: (v) => !v || isValidPincode(v),
+        message: 'PIN code must be 6 digits',
+      },
     },
     role: {
       type: String,
@@ -35,15 +63,5 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
-  this.password = await bcrypt.hash(this.password, 10);
-  next();
-});
-
-userSchema.methods.comparePassword = function (candidate) {
-  return bcrypt.compare(candidate, this.password);
-};
 
 export default mongoose.model('User', userSchema);

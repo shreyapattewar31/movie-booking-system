@@ -2,6 +2,7 @@ import { Router } from 'express';
 import Movie, { formatMovie } from '../models/Movie.js';
 import Show, { hasStarted } from '../models/Show.js';
 import Booking from '../models/Booking.js';
+import Blog from '../models/Blog.js';
 import { protect, optionalProtect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
@@ -14,18 +15,22 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 router.get(
   '/',
   asyncHandler(async (req, res) => {
-    const { search, language, genre, date, city } = req.query;
+    const { search, language, genre, date, city, keyword } = req.query;
     const filter = {};
 
     if (search && search.trim()) {
       const rx = new RegExp(escapeRegex(search.trim()), 'i');
-      filter.$or = [{ title: rx }, { genre: rx }, { language: rx }];
+      filter.$or = [{ title: rx }, { genre: rx }, { language: rx }, { keywords: rx }];
     }
     if (language && language !== 'All') {
       filter.language = new RegExp(escapeRegex(language.trim()), 'i');
     }
     if (genre && genre !== 'All') {
       filter.genre = new RegExp(escapeRegex(genre.trim()), 'i');
+    }
+    if (keyword && keyword.trim()) {
+      const rx = new RegExp(escapeRegex(keyword.trim()), 'i');
+      filter.$and = (filter.$and || []).concat([{ $or: [{ keywords: rx }, { genre: rx }, { language: rx }, { title: rx }] }]);
     }
 
     const showFilter = {};
@@ -131,6 +136,31 @@ router.get(
   })
 );
 
+// GET /api/movies/keywords — keyword cloud for keyword pages (from movie
+// keywords, genres, languages and blog tags)
+router.get(
+  '/keywords',
+  asyncHandler(async (req, res) => {
+    const [movies, blogs] = await Promise.all([Movie.find().select('title genre language keywords'), Blog.find({ isPublished: true }).select('tags')]);
+    const counts = new Map();
+    const bump = (raw) => {
+      const key = String(raw).trim().toLowerCase();
+      if (!key) return;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    };
+    for (const m of movies) {
+      (m.keywords || []).forEach(bump);
+      String(m.genre || '').split('/').forEach(bump);
+      bump(m.language);
+    }
+    for (const b of blogs) (b.tags || []).forEach(bump);
+    const keywords = Array.from(counts.entries())
+      .map(([keyword, count]) => ({ keyword, count }))
+      .sort((a, b) => b.count - a.count || a.keyword.localeCompare(b.keyword));
+    res.json({ keywords });
+  })
+);
+
 // GET /api/movies/:id — public detail with its shows (and current user's rating if logged in)
 router.get(
   '/:id',
@@ -179,8 +209,16 @@ router.post(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, genre, duration, language, description, posterUrl } = req.body;
-    const movie = await Movie.create({ title, genre, duration, language, description, posterUrl });
+    const { title, genre, duration, language, description, posterUrl, keywords } = req.body;
+    const movie = await Movie.create({
+      title,
+      genre,
+      duration,
+      language,
+      description,
+      posterUrl,
+      keywords: Array.isArray(keywords) ? keywords : String(keywords ?? '').split(','),
+    });
     res.status(201).json({ movie: formatMovie(movie) });
   })
 );
@@ -191,10 +229,18 @@ router.put(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, genre, duration, language, description, posterUrl } = req.body;
+    const { title, genre, duration, language, description, posterUrl, keywords } = req.body;
     const movie = await Movie.findByIdAndUpdate(
       req.params.id,
-      { title, genre, duration, language, description, posterUrl },
+      {
+        title,
+        genre,
+        duration,
+        language,
+        description,
+        posterUrl,
+        keywords: Array.isArray(keywords) ? keywords : String(keywords ?? '').split(','),
+      },
       { new: true, runValidators: true }
     );
     if (!movie) return res.status(404).json({ message: 'Movie not found.' });

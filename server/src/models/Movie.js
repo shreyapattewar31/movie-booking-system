@@ -37,6 +37,10 @@ const movieSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    keywords: {
+      type: [String],
+      default: [],
+    },
     ratings: [
       {
         user: {

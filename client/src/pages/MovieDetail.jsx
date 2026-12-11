@@ -26,6 +26,7 @@ export default function MovieDetail() {
   const [ratingSaving, setRatingSaving] = useState(false);
   const [ratingError, setRatingError] = useState('');
   const [ratingMessage, setRatingMessage] = useState('');
+  const [related, setRelated] = useState([]);
 
   const load = async () => {
     setLoading(true);
@@ -34,6 +35,15 @@ export default function MovieDetail() {
       const { data } = await api.get(`/movies/${id}`);
       setMovie(data.movie);
       setShows(data.shows);
+      const genreToken = String(data.movie.genre || '').split('/')[0].trim().toLowerCase();
+      if (genreToken) {
+        api
+          .get('/movies', { params: { keyword: genreToken } })
+          .then(({ data: rel }) =>
+            setRelated((rel.movies || []).filter((m) => m._id !== id).slice(0, 6))
+          )
+          .catch(() => setRelated([]));
+      }
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -91,6 +101,24 @@ export default function MovieDetail() {
 
           <h3 className="about-heading">About the movie</h3>
           <p className="description">{movie.description}</p>
+
+          {(movie.keywords?.length > 0 || movie.genre || movie.language) && (
+            <p className="chip-row">
+              {[
+                ...new Set([
+                  ...(movie.keywords || []),
+                  ...String(movie.genre || '').split('/'),
+                  movie.language,
+                ]),
+              ]
+                .filter(Boolean)
+                .map((kw) => (
+                  <Link key={kw} to={`/keyword/${encodeURIComponent(String(kw).trim().toLowerCase())}`} className="chip chip-link">
+                    #{String(kw).trim().toLowerCase()}
+                  </Link>
+                ))}
+            </p>
+          )}
 
           <div className="rating-box">
             <div className="rating-box-head">
@@ -181,6 +209,21 @@ export default function MovieDetail() {
           </div>
         </div>
       ))}
+
+      {related.length > 0 && (
+        <>
+          <h2 className="section-title">You might also like</h2>
+          <div className="movie-grid">
+            {related.map((m) => (
+              <Link key={m._id} to={`/movies/${m._id}`} className="movie-card">
+                <Poster movie={m} />
+                <h3>{m.title}</h3>
+                <p className="muted small">{m.genre} · {m.language}</p>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
     </section>
   );
 }

@@ -17,15 +17,17 @@ export default function Navbar() {
       </Link>
       <nav className="nav-links">
         <NavLink to="/">Movies</NavLink>
+        <NavLink to="/theatres">Theatres</NavLink>
+        <NavLink to="/blogs">Blogs</NavLink>
         {user && <NavLink to="/my-bookings">My Bookings</NavLink>}
         {user?.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="nav-auth">
         {user ? (
           <>
-            <span className="nav-user">
+            <Link className="nav-user" to={`/profile/${user.id}`}>
               {user.name} {user.role === 'admin' && <em className="badge">admin</em>}
-            </span>
+            </Link>
             <button className="btn btn-outline" onClick={handleLogout}>
               Logout
             </button>

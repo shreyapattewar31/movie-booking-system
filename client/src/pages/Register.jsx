@@ -3,84 +3,164 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiError } from '../api';
 import { ErrorMsg } from '../components/Feedback';
-import PasswordInput from '../components/PasswordInput';
+import LocationFields from '../components/LocationFields';
 
 export default function Register() {
-  const { register } = useAuth();
+  const { requestOtp, verifyOtp } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirm: '',
-  });
-  const [errors, setErrors] = useState({});
-  const [serverError, setServerError] = useState('');
+  const [form, setForm] = useState({ name: '', email: '', mobile: '', state: '', city: '', pincode: '' });
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState('details'); // details | otp
+  const [sentTo, setSentTo] = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const setField = (patch) => setForm((f) => ({ ...f, ...patch }));
+
   const validate = () => {
-    const e = {};
-    if (!form.name.trim()) e.name = 'Name is required.';
-    if (!/^\S+@\S+\.\S+$/.test(form.email)) e.email = 'Enter a valid email address.';
-    if (form.password.length < 6) e.password = 'Password must be at least 6 characters.';
-    if (form.confirm !== form.password) e.confirm = 'Passwords do not match.';
-    setErrors(e);
-    return Object.keys(e).length === 0;
+    if (!form.name.trim()) return 'Name is required.';
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return 'Enter a valid email address.';
+    if (!/^[6-9]\d{9}$/.test(form.mobile.replace(/\D/g, '').slice(-10))) {
+      return 'Enter a valid 10-digit mobile number.';
+    }
+    if (form.pincode && !/^[1-9]\d{5}$/.test(form.pincode)) return 'PIN code must be 6 digits.';
+    return '';
   };
 
-  const handleSubmit = async (ev) => {
-    ev.preventDefault();
-    setServerError('');
-    if (!validate()) return;
+  const sendCode = async (ev) => {
+    ev?.preventDefault();
+    setError('');
+    const problem = validate();
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setLoading(true);
     try {
-      const user = await register({
-        name: form.name,
-        email: form.email,
-        password: form.password,
+      const data = await requestOtp({
+        purpose: 'register',
+        name: form.name.trim(),
+        email: form.email.trim(),
+        mobile: form.mobile,
+        state: form.state,
+        city: form.city,
+        pincode: form.pincode,
       });
-      navigate(user.role === 'admin' ? '/admin/movies' : '/', { replace: true });
+      setSentTo(data.sentTo);
+      setStep('otp');
     } catch (err) {
-      setServerError(apiError(err));
+      setError(apiError(err));
     } finally {
       setLoading(false);
     }
   };
 
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const verify = async (ev) => {
+    ev.preventDefault();
+    setError('');
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await verifyOtp({ purpose: 'register', identifier: form.email.trim(), code: code.trim() });
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <div className="auth-card">
-      <h2>Create account</h2>
-      <p className="muted">Join to browse movies and book your seats.</p>
-      {serverError && <ErrorMsg message={serverError} />}
-      <form onSubmit={handleSubmit} noValidate>
-        <label>
-          Name
-          <input value={form.name} onChange={set('name')} placeholder="Your name" />
-          {errors.name && <span className="field-error">{errors.name}</span>}
-        </label>
-        <label>
-          Email
-          <input type="email" value={form.email} onChange={set('email')} placeholder="you@example.com" />
-          {errors.email && <span className="field-error">{errors.email}</span>}
-        </label>
-        <label>
-          Password
-          <PasswordInput value={form.password} onChange={set('password')} placeholder="Min 6 characters" autoComplete="new-password" />
-          {errors.password && <span className="field-error">{errors.password}</span>}
-        </label>
-        <label>
-          Confirm password
-          <PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" />
-          {errors.confirm && <span className="field-error">{errors.confirm}</span>}
-        </label>
-        <button className="btn btn-block" disabled={loading}>
-          {loading ? 'Creating account…' : 'Register'}
-        </button>
-      </form>
+    <div className="auth-card auth-card-wide">
+      <h2>Create your account</h2>
+      <p className="muted">No passwords — we verify your email with a one-time code.</p>
+      {error && <ErrorMsg message={error} />}
+
+      {step === 'details' && (
+        <form onSubmit={sendCode} noValidate>
+          <label>
+            Full name
+            <input
+              type="text"
+              value={form.name}
+              onChange={(e) => setField({ name: e.target.value })}
+              placeholder="Your name"
+              maxLength={60}
+              autoFocus
+            />
+          </label>
+          <label>
+            Email
+            <input
+              type="email"
+              value={form.email}
+              onChange={(e) => setField({ email: e.target.value })}
+              placeholder="you@example.com"
+            />
+          </label>
+          <label>
+            Mobile number
+            <input
+              type="tel"
+              value={form.mobile}
+              onChange={(e) => setField({ mobile: e.target.value.replace(/[^\d+]/g, '').slice(0, 13) })}
+              placeholder="98XXXXXXXX"
+            />
+          </label>
+          <LocationFields
+            value={form}
+            onChange={setField}
+          />
+          <button className="btn btn-block" disabled={loading}>
+            {loading ? 'Sending code…' : 'Send OTP'}
+          </button>
+        </form>
+      )}
+
+      {step === 'otp' && (
+        <form onSubmit={verify} noValidate>
+          <p className="muted">
+            Enter the 6-digit code sent to <strong>{sentTo}</strong> to finish your registration.
+          </p>
+          <label>
+            One-time code
+            <input
+              type="text"
+              inputMode="numeric"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="123456"
+              maxLength={6}
+              autoFocus
+            />
+          </label>
+          <button className="btn btn-block" disabled={loading}>
+            {loading ? 'Verifying…' : 'Verify & Register'}
+          </button>
+          <div className="auth-alt">
+            <button type="button" className="btn btn-outline btn-sm" onClick={sendCode} disabled={loading}>
+              Resend code
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setStep('details');
+                setCode('');
+                setError('');
+              }}
+            >
+              Edit details
+            </button>
+          </div>
+        </form>
+      )}
+
       <p className="muted">
-        Already registered? <Link to="/login">Login</Link>
+        Already have an account? <Link to="/login">Login</Link>
       </p>
     </div>
   );

@@ -2,13 +2,16 @@
 
 A full-stack movie ticket booking system built with **MongoDB, Express.js, React and Node.js**. It supports two roles:
 
-- **Admin** — add/edit/delete movies, create and manage show schedules (date, time, screen, seats, price), and view all bookings across the system.
-- **User** — register/login, browse movies and shows, pick seats on a live seat map, book tickets, and view/cancel their own bookings.
+- **Admin** — add/edit/delete movies, create and manage show schedules (date, time, screen, seats, price), write blogs, and view all bookings across the system.
+- **User** — register/login with an email OTP (no passwords), browse movies and shows, pick seats on a live seat map, book tickets, and view/cancel their own bookings.
 
 ## Features
 
-- JWT authentication with role-based access control (admin-only APIs and admin-only frontend routes)
-- Passwords hashed with bcrypt (never stored or returned in plain text)
+- **OTP authentication (no passwords)** — register with name, email, mobile number and a 6-digit one-time code sent to the email (no password field anywhere); login with either the **email or the mobile number** plus the OTP. Codes expire in 10 minutes, allow 5 wrong attempts, are stored hashed and rate-limited
+- JWT sessions with role-based access control (admin-only APIs and admin-only frontend routes)
+- **Standard India location data** — state, city and PIN code dropdowns/validation (36 states & union territories with their major cities, India Post PIN→state suggestion) on registration and profile; PIN entry auto-suggests the state
+- **Geo-tagged theatres & nearby search** — theatres carry lat/lng, address and PIN; the Theatres page has a *"Find theatres near me"* button (browser geolocation) that lists geo-tagged theatres sorted by distance via `/api/theatres/nearby`
+- **Blogs, keyword & profile pages (BookMyShow-style)** — blog list/detail pages with tags and search, an admin blog editor, keyword pages (`/keyword/:keyword`) that group movies and blogs by genre/language/tag, and public profile pages with member stats (own profile is editable)
 - Movie & show CRUD with input validation and meaningful HTTP error codes
 - **Theatres & cities** — multiple theatres per city with their own screens; browse by city (Mumbai, Pune, Bengaluru, …), pick a theatre, then a show. Admins manage theatres under **Theatres**
 - **Browse filters** — dedicated City, Language and Genre buttons (plus show date and search) filter the movie list; matching is done server-side via `/api/movies?city=&language=&genre=&date=&search=`
@@ -33,9 +36,9 @@ A full-stack movie ticket booking system built with **MongoDB, Express.js, React
 ├── server/                 # Express + Mongoose REST API
 │   ├── src/
 │   │   ├── config/db.js    # MongoDB connection
-│   │   ├── models/         # User, Movie, Show, Booking, Theatre, PromoCode schemas
+│   │   ├── models/         # User, Otp, Movie, Show, Booking, Theatre, Blog, PromoCode schemas
 │   │   ├── middleware/     # JWT auth, role guard, error handler
-│   │   ├── routes/         # auth, movies, shows, bookings, theatres, combos, promos, admin, users
+│   │   ├── routes/         # auth (OTP), movies, shows, bookings, theatres, blogs, locations, combos, promos, admin, users
 │   │   ├── seed.js         # Demo data seeder
 │   │   └── index.js        # App entry point
 │   └── .env.example
@@ -141,7 +144,7 @@ then open `http://movie-booking.local:5173` and set `CLIENT_ORIGIN=http://movie-
 
 ### Accounts
 
-Register on the app and choose the account type (User/Admin) on the registration page. Admin accounts can manage movies, shows and view all bookings.
+Register on the app with your name, email and mobile number — a 6-digit OTP arrives at the email and the account is created once it matches (no passwords anywhere). Login accepts the **email or the mobile number** plus the OTP. Admin accounts are created with `npm run create-admin` (see below) and can manage movies, shows, theatres, blogs and view all bookings.
 
 ## Deployment (Vercel + Render)
 
@@ -173,7 +176,7 @@ mongodb+srv://<dbuser>:<dbpass>@cluster0.xxxxx.mongodb.net/movie_booking?retryWr
 ```powershell
 $env:MONGO_URI = "mongodb+srv://<dbuser>:<dbpass>@cluster0.xxxxx.mongodb.net/movie_booking"
 npm run seed
-$env:ADMIN_EMAIL = "shreyapattewar3105@gmail.com"; $env:ADMIN_PASSWORD = "<a-strong-password>"; $env:ADMIN_NAME = "Admin"
+$env:ADMIN_EMAIL = "shreyapattewar3105@gmail.com"; $env:ADMIN_NAME = "Admin"
 npm run create-admin
 ```
 
@@ -205,7 +208,7 @@ npm run create-admin
 
 1. In **Render → Environment**, set `CLIENT_ORIGIN` to the final Vercel URL (include `https://`, no trailing slash) and save — Render redeploys automatically. This is required or the browser will be blocked by CORS.
 2. (Optional) ticket emails: add `RESEND_API_KEY` on Render (from <https://resend.com> → API Keys) — Resend sends over HTTPS, which works on Render's free tier (its SMTP ports are blocked). Without it bookings still work, emails are just skipped. Local dev can alternatively use `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
-3. Full check: register a user, book seats with a food add-on + promo code (`FIRST50`, `SAVE20`, `WELCOME10`), pay with the demo card, and open the ticket.
+3. Full check: register with an OTP, book seats with a food add-on + promo code (`FIRST50`, `SAVE20`, `WELCOME10`), pay with the demo card, open the ticket, and try the Theatres/Blogs/keyword pages.
 
 Notes: Render free tier **spins down after inactivity** — the first request after idle takes ~50 seconds. The `JWT_SECRET` generated by the blueprint lives in the Render dashboard (Environment → reveal). Never commit real secrets to the repo.
 
@@ -213,18 +216,29 @@ Notes: Render free tier **spins down after inactivity** — the first request af
 
 | Method | Endpoint                  | Access | Description                          |
 | ------ | ------------------------- | ------ | ------------------------------------ |
-| POST   | `/api/auth/register`      | Public | Register (name, email, password, role) |
-| POST   | `/api/auth/login`         | Public | Login, returns JWT + user            |
+| POST   | `/api/auth/otp/request`   | Public | Send a one-time code — `purpose: 'register'` with `{ name, email, mobile, state?, city?, pincode? }`, or `purpose: 'login'` with `{ identifier }` (email **or** mobile; the code always goes to the account's email) |
+| POST   | `/api/auth/otp/verify`    | Public | Verify the code `{ purpose, identifier, code }` → JWT + user (creates the account when `purpose` is `register`) |
 | GET    | `/api/auth/me`            | Auth   | Current user                         |
-| GET    | `/api/movies`             | Public | List movies (`city`, `search`, `language`, `genre`, `date`, `page`, `limit`) |
+| GET    | `/api/locations`          | Public | Standard India states/UTs with cities |
+| GET    | `/api/locations/pin/:pin` | Public | Validate a PIN code and suggest its state |
+| GET    | `/api/users/profile/:id`  | Public | Public profile (name, city, member stats) |
+| PATCH  | `/api/users/me`           | Auth   | Update own profile (name, mobile, state, city, pincode) |
+| GET    | `/api/blogs`              | Public | Published blogs (`?tag=`, `?q=`; `?all=1` for admins) |
+| GET    | `/api/blogs/:slug`        | Public | Single blog post                     |
+| POST   | `/api/blogs`              | Admin  | Create blog post                     |
+| PUT    | `/api/blogs/:id`          | Admin  | Update blog post                     |
+| DELETE | `/api/blogs/:id`          | Admin  | Delete blog post                     |
+| GET    | `/api/movies`             | Public | List movies (`city`, `search`, `keyword`, `language`, `genre`, `date`, `page`, `limit`) |
+| GET    | `/api/movies/keywords`    | Public | Keyword cloud (from genres, languages, keywords and blog tags) |
 | GET    | `/api/movies/recommended` | Public | Personalized picks ("Because you rated X") or popular movies |
 | GET    | `/api/movies/:id`         | Public | Movie detail + its shows (+ the caller's own rating) |
 | POST   | `/api/movies/:id/rate`    | Auth   | Rate a movie `{ score: 1–10 }` (creates or updates your rating) |
 | POST   | `/api/movies`             | Admin  | Create movie                         |
 | PUT    | `/api/movies/:id`         | Admin  | Update movie                         |
 | DELETE | `/api/movies/:id`         | Admin  | Delete movie (cascades shows/bookings) |
-| GET    | `/api/theatres`           | Public | Theatres grouped by city             |
-| POST   | `/api/theatres`           | Admin  | Create theatre `{ city, name, screens }` |
+| GET    | `/api/theatres`           | Public | Theatres grouped by city (with state, address, PIN, geo tag) |
+| GET    | `/api/theatres/nearby`    | Public | Geo-tagged theatres sorted by distance (`?lat=&lng=&maxKm=`) |
+| POST   | `/api/theatres`           | Admin  | Create theatre `{ city, state, name, address, pincode, lat, lng, screens }` |
 | PUT    | `/api/theatres/:id`       | Admin  | Update theatre                       |
 | DELETE | `/api/theatres/:id`       | Admin  | Delete theatre (blocked while shows exist) |
 | GET    | `/api/combos`             | Public | Food & beverage catalogue (categorised) |

@@ -5,6 +5,11 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Movies from './pages/Movies';
 import MovieDetail from './pages/MovieDetail';
+import TheatresPage from './pages/TheatresPage';
+import Blogs from './pages/Blogs';
+import BlogDetail from './pages/BlogDetail';
+import KeywordPage from './pages/KeywordPage';
+import Profile from './pages/Profile';
 import SeatSelection from './pages/SeatSelection';
 import PaymentPage from './pages/PaymentPage';
 import TicketPage from './pages/TicketPage';
@@ -13,6 +18,7 @@ import AdminMovies from './pages/admin/AdminMovies';
 import AdminShows from './pages/admin/AdminShows';
 import AdminTheatres from './pages/admin/AdminTheatres';
 import AdminBookings from './pages/admin/AdminBookings';
+import AdminBlogs from './pages/admin/AdminBlogs';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminDashboard from './pages/admin/AdminDashboard';
 
@@ -24,6 +30,19 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Movies />} />
           <Route path="/movies/:id" element={<MovieDetail />} />
+          <Route path="/theatres" element={<TheatresPage />} />
+          <Route path="/blogs" element={<Blogs />} />
+          <Route path="/blogs/:slug" element={<BlogDetail />} />
+          <Route path="/keyword/:keyword" element={<KeywordPage />} />
+          <Route path="/profile/:id" element={<Profile />} />
+          <Route
+            path="/profile"
+            element={
+              <RequireAuth>
+                <Profile />
+              </RequireAuth>
+            }
+          />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route
@@ -87,6 +106,14 @@ export default function App() {
             element={
               <RequireAdmin>
                 <AdminBookings />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/blogs"
+            element={
+              <RequireAdmin>
+                <AdminBlogs />
               </RequireAdmin>
             }
           />

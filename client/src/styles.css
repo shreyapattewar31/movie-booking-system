@@ -82,23 +82,6 @@ h3 { margin: 0 0 4px; }
 
 /* Forms */
 form label { display: block; margin-bottom: 14px; font-size: 0.9rem; font-weight: 600; color: var(--muted); }
-.password-wrap { position: relative; }
-.password-wrap input { padding-right: 42px; }
-.password-toggle {
-  position: absolute;
-  right: 6px;
-  top: calc(50% + 3px);
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px;
-  background: none;
-  border: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.password-toggle:hover { color: var(--text); }
 input, select, textarea {
   width: 100%;
   margin-top: 6px;
@@ -865,6 +848,77 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   font-size: 0.9rem;
 }
 .occupancy-pct { color: var(--gold); font-weight: 700; font-size: 0.85rem; }
+
+/* OTP auth */
+.auth-card-wide { max-width: 560px; }
+.auth-alt { display: flex; gap: 10px; margin-top: 12px; }
+.field-hint { display: block; margin-top: 4px; font-size: 0.78rem; color: var(--gold); font-weight: 500; }
+.success-msg { margin: 10px 0; color: var(--success, #2ecc71); font-weight: 600; font-size: 0.9rem; }
+
+/* Profile */
+.profile-card { text-align: left; }
+.profile-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.avatar {
+  width: 64px; height: 64px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; font-size: 1.3rem; font-weight: 700; flex-shrink: 0;
+}
+.profile-stats { display: flex; gap: 14px; margin-bottom: 18px; }
+.profile-stat {
+  flex: 1; background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px; text-align: center;
+}
+.profile-stat strong { display: block; font-size: 1.5rem; }
+.profile-stat span { color: var(--muted); font-size: 0.82rem; }
+
+/* Blog pages */
+.search-bar { display: flex; gap: 8px; }
+.search-bar input { margin-top: 0; min-width: 220px; }
+.blog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; margin: 18px 0; }
+.blog-card {
+  display: block; background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; text-decoration: none; color: inherit;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.blog-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+.blog-cover {
+  height: 140px; background: linear-gradient(120deg, var(--accent), var(--gold));
+  background-size: cover; background-position: center;
+  display: flex; align-items: flex-end; padding: 10px 14px;
+}
+.blog-cover span {
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 0.75rem;
+  padding: 3px 8px; border-radius: 20px;
+}
+.blog-cover-lg { height: 240px; border-radius: var(--radius); margin-bottom: 18px; }
+.blog-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.blog-body h3 { margin: 0; font-size: 1.05rem; line-height: 1.35; }
+.blog-detail h1 { margin: 10px 0 6px; }
+.blog-content { margin-top: 18px; line-height: 1.75; }
+.blog-content p { margin-bottom: 14px; }
+
+/* Keywords & theatres */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+.chip-row .chip, button.chip, a.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 600; text-decoration: none;
+}
+button.chip { cursor: pointer; }
+a.chip, .chip-link { text-decoration: none; }
+a.chip:hover, button.chip:hover { border-color: var(--accent); color: var(--text); }
+.chip-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip-active:hover { color: #fff; }
+.nearby-wrap { margin-bottom: 26px; }
+.theatre-list { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 24px; }
+.theatre-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px 18px;
+}
+.theatre-card h3 { margin: 0 0 4px; }
+.distance-badge { background: var(--accent); color: #fff; white-space: nowrap; }
+.back-link { color: var(--muted); font-size: 0.88rem; text-decoration: none; }
+.back-link:hover { color: var(--accent); }
 
 @media print {
   .navbar, .no-print { display: none !important; }
