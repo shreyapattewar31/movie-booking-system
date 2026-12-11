@@ -61,11 +61,14 @@ export const createSmtpTransport = () => {
     port,
     secure: port === 465,
     ...(user && pass ? { auth: { user, pass } } : {}),
-    connectionTimeout: 5000,
-    greetingTimeout: 5000,
-    socketTimeout: 5000,
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 15000,
   });
 };
+
+export const smtpTarget = () =>
+  `${process.env.SMTP_HOST?.trim()}:${Number(process.env.SMTP_PORT) || 587}`;
 
 export const sendTicketEmail = async (booking, { transporter: customTransporter } = {}) => {
   let qrBuffer;
@@ -201,7 +204,9 @@ export const sendTicketEmail = async (booking, { transporter: customTransporter 
     });
     return { sent: true, messageId: info?.messageId, qrBuffer };
   } catch (err) {
-    console.warn(`[TicketEmail] Failed to send email to ${recipient} for booking ${booking._id}: ${err.message}`);
+    console.warn(
+      `[TicketEmail] Failed to send email to ${recipient} for booking ${booking._id} via ${smtpTarget()}: ${err.message}`
+    );
     return { sent: false, qrBuffer, reason: err.message };
   }
 };

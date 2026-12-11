@@ -27,6 +27,11 @@ import { notFound, errorHandler } from './middleware/error.js';
 
 const app = express();
 
+// Render's load balancer forwards every request (adds X-Forwarded-For). Trust
+// exactly one proxy hop so express-rate-limit sees real client IPs instead of
+// throwing ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(cors({
   origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
@@ -50,6 +55,15 @@ app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
+
+// One-line SMTP diagnostic so misconfigured env values are visible in the logs.
+const smtpHost = process.env.SMTP_HOST?.trim();
+const smtpPort = Number(process.env.SMTP_PORT) || 587;
+console.log(
+  smtpHost
+    ? `[SMTP] ${smtpHost}:${smtpPort} (secure=${smtpPort === 465}, auth=${process.env.SMTP_USER && process.env.SMTP_PASS ? 'on' : 'off'})`
+    : '[SMTP] not configured — ticket emails will be skipped'
+);
 
 connectDB().then(() => {
   const server = app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));

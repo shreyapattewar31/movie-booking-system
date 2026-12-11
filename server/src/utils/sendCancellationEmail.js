@@ -1,4 +1,4 @@
-import { createSmtpTransport, escapeHtml } from './sendTicketEmail.js';
+import { createSmtpTransport, escapeHtml, smtpTarget } from './sendTicketEmail.js';
 
 // Sent when a booking is cancelled: confirms seat release and states the refund.
 export const sendCancellationEmail = async (booking, { transporter: customTransporter } = {}) => {
@@ -81,6 +81,9 @@ export const sendCancellationEmail = async (booking, { transporter: customTransp
     });
     return { sent: true, messageId: info?.messageId };
   } catch (err) {
+    console.warn(
+      `[CancelEmail] Failed to send email to ${recipient} for booking ${booking._id} via ${smtpTarget()}: ${err.message}`
+    );
     return { sent: false, reason: err.message };
   }
 };
