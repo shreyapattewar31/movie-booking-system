@@ -317,6 +317,11 @@ export default function NearbyTheatres({ onTheatresFound, initialCity = '', init
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
                   <div>
                     <h4 style={{ margin: '0 0 5px 0', color: '#333' }}>🎭 {theatre.name}</h4>
+                    {theatre.area && (
+                      <p style={{ margin: '3px 0', color: '#E50914', fontSize: '13px', fontWeight: '500' }}>
+                        📌 {theatre.area}
+                      </p>
+                    )}
                     <p style={{ margin: '5px 0', color: '#666', fontSize: '14px' }}>
                       📍 {theatre.address || `${theatre.city}, ${theatre.state}`}
                     </p>
@@ -324,7 +329,7 @@ export default function NearbyTheatres({ onTheatresFound, initialCity = '', init
                       📺 {theatre.screens?.length || 3} screens
                     </p>
                   </div>
-                  {theatre.distance !== undefined && (
+                  {(theatre.distanceKm !== undefined || theatre.distance !== undefined) && (
                     <div style={{
                       textAlign: 'right',
                       padding: '10px',
@@ -334,7 +339,7 @@ export default function NearbyTheatres({ onTheatresFound, initialCity = '', init
                     }}>
                       <div style={{ fontSize: '12px', color: '#666' }}>Distance</div>
                       <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#E50914' }}>
-                        {formatDistance(theatre.distance)}
+                        {formatDistance(theatre.distanceKm || theatre.distance)}
                       </div>
                     </div>
                   )}

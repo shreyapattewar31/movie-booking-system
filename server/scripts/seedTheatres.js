@@ -1,0 +1,199 @@
+import mongoose from 'mongoose';
+import dotenv from 'dotenv';
+import Theatre from '../src/models/Theatre.js';
+
+dotenv.config();
+
+const theatreData = [
+  // Pune Theatres
+  {
+    name: 'PVR Cinemas',
+    city: 'Pune',
+    state: 'Maharashtra',
+    area: 'Camp',
+    address: 'PVR, 56 High Street, Camp, Pune',
+    pincode: '411001',
+    lat: 18.5204,
+    lng: 73.8567,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3'],
+  },
+  {
+    name: 'INOX Leisure',
+    city: 'Pune',
+    state: 'Maharashtra',
+    area: 'Baner',
+    address: 'INOX Leisure, Baner, Pune',
+    pincode: '411045',
+    lat: 18.5668,
+    lng: 73.8043,
+    screens: ['Screen 1', 'Screen 2'],
+  },
+  {
+    name: 'Cinepolis',
+    city: 'Pune',
+    state: 'Maharashtra',
+    area: 'Viman Nagar',
+    address: 'Cinepolis, Phoenix Market City, Viman Nagar, Pune',
+    pincode: '411014',
+    lat: 18.5614,
+    lng: 73.9105,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3'],
+  },
+  {
+    name: 'Carnival Cinemas',
+    city: 'Pune',
+    state: 'Maharashtra',
+    area: 'Hinjewadi',
+    address: 'Carnival Cinemas, Hinjewadi, Pune',
+    pincode: '411057',
+    lat: 18.5915,
+    lng: 73.7368,
+    screens: ['Screen 1', 'Screen 2'],
+  },
+
+  // Hyderabad Theatres
+  {
+    name: 'Prasads IMAX',
+    city: 'Hyderabad',
+    state: 'Telangana',
+    area: 'Nampally',
+    address: 'Prasads IMAX, Nampally, Hyderabad',
+    pincode: '500001',
+    lat: 17.3650,
+    lng: 78.4734,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3'],
+  },
+  {
+    name: 'INOX Hyderabad',
+    city: 'Hyderabad',
+    state: 'Telangana',
+    area: 'Hitech City',
+    address: 'INOX, Hitech City, Hyderabad',
+    pincode: '500081',
+    lat: 17.3631,
+    lng: 78.4116,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3', 'Screen 4'],
+  },
+  {
+    name: 'PVR Cinemas Hyderabad',
+    city: 'Hyderabad',
+    state: 'Telangana',
+    area: 'Kukatpally',
+    address: 'PVR Cinemas, Kukatpally, Hyderabad',
+    pincode: '500072',
+    lat: 17.4209,
+    lng: 78.3597,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3'],
+  },
+  {
+    name: 'Cinepolis Hyderabad',
+    city: 'Hyderabad',
+    state: 'Telangana',
+    area: 'Banjara Hills',
+    address: 'Cinepolis, Banjara Hills, Hyderabad',
+    pincode: '500034',
+    lat: 17.3914,
+    lng: 78.4409,
+    screens: ['Screen 1', 'Screen 2'],
+  },
+
+  // Mumbai Theatres
+  {
+    name: 'PVR Mumbai',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    area: 'Dadar',
+    address: 'PVR Cinemas, Dadar West, Mumbai',
+    pincode: '400028',
+    lat: 19.0176,
+    lng: 72.8292,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3'],
+  },
+  {
+    name: 'INOX Mumbai',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    area: 'Bandra',
+    address: 'INOX, Bandra, Mumbai',
+    pincode: '400050',
+    lat: 19.0596,
+    lng: 72.8295,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3', 'Screen 4'],
+  },
+  {
+    name: 'Cinepolis Powai',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    area: 'Powai',
+    address: 'Cinepolis, Powai, Mumbai',
+    pincode: '400076',
+    lat: 19.1136,
+    lng: 72.9050,
+    screens: ['Screen 1', 'Screen 2', 'Screen 3'],
+  },
+  {
+    name: 'Carnival Cinemas',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    area: 'Vile Parle',
+    address: 'Carnival Cinemas, Vile Parle, Mumbai',
+    pincode: '400057',
+    lat: 19.1065,
+    lng: 72.8554,
+    screens: ['Screen 1', 'Screen 2'],
+  },
+  {
+    name: 'Regal Cinema',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    area: 'Colaba',
+    address: 'Regal Cinema, Colaba, Mumbai',
+    pincode: '400039',
+    lat: 18.9676,
+    lng: 72.8324,
+    screens: ['Screen 1', 'Screen 2'],
+  },
+];
+
+const seedTheatres = async () => {
+  try {
+    // Connect to MongoDB
+    await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/movie_booking');
+    console.log('✅ Connected to MongoDB');
+
+    // Clear existing theatres
+    await Theatre.deleteMany({});
+    console.log('🗑️  Cleared existing theatres');
+
+    // Insert theatres
+    const created = await Theatre.insertMany(theatreData, { ordered: false });
+    console.log(`✅ Created ${created.length} geo-tagged theatres`);
+
+    created.forEach((t) => {
+      console.log(
+        `  • ${t.name} (${t.area}), ${t.city} - Lat: ${t.lat}, Lng: ${t.lng}`
+      );
+    });
+
+    // Show stats
+    const total = await Theatre.countDocuments();
+    const withGeo = await Theatre.countDocuments({ lat: { $ne: null }, lng: { $ne: null } });
+    console.log(`\n📊 Total theatres: ${total}`);
+    console.log(`📍 Theatres with geotags: ${withGeo}`);
+
+    process.exit(0);
+  } catch (err) {
+    if (err.code === 11000) {
+      console.log('⚠️  Some theatres already exist (skipping duplicates)');
+      const total = await Theatre.countDocuments();
+      const withGeo = await Theatre.countDocuments({ lat: { $ne: null }, lng: { $ne: null } });
+      console.log(`📊 Total theatres: ${total}`);
+      console.log(`📍 Theatres with geotags: ${withGeo}`);
+      process.exit(0);
+    }
+    console.error('❌ Error:', err.message);
+    process.exit(1);
+  }
+};
+
+seedTheatres();

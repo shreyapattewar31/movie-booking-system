@@ -102,6 +102,12 @@ const theatreSchema = new mongoose.Schema(
       trim: true,
       maxlength: 120,
     },
+    area: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 120,
+    },
     address: {
       type: String,
       trim: true,

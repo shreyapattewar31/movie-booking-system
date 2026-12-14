@@ -38,25 +38,44 @@ router.get(
 );
 
 // GET /api/theatres/nearby?lat=&lng=&maxKm= — geo-tagged theatres sorted by distance
+// Fallback: ?city=... or ?state=...
 router.get(
   '/nearby',
   asyncHandler(async (req, res) => {
     const lat = Number(req.query.lat);
     const lng = Number(req.query.lng);
-    const maxKm = Number(req.query.maxKm) || 50;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-      return res.status(400).json({ message: 'Valid lat and lng query parameters are required.' });
+    const city = String(req.query.city || '').trim();
+    const state = String(req.query.state || '').trim();
+
+    // Geolocation search (priority 1)
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      const maxKm = Number(req.query.maxKm) || 50;
+      const theatres = await Theatre.find({ lat: { $ne: null }, lng: { $ne: null } });
+      const nearby = theatres
+        .map((t) => ({ theatre: withGeo(t), distanceKm: distanceKm(lat, lng, t.lat, t.lng) }))
+        .filter((entry) => entry.distanceKm <= maxKm)
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+        .map((entry) => ({
+          ...entry.theatre,
+          distanceKm: Math.round(entry.distanceKm * 10) / 10,
+        }));
+      return res.json({ theatres: nearby, maxKm, type: 'geolocation' });
     }
-    const theatres = await Theatre.find({ lat: { $ne: null }, lng: { $ne: null } });
-    const nearby = theatres
-      .map((t) => ({ theatre: withGeo(t), distanceKm: distanceKm(lat, lng, t.lat, t.lng) }))
-      .filter((entry) => entry.distanceKm <= maxKm)
-      .sort((a, b) => a.distanceKm - b.distanceKm)
-      .map((entry) => ({
-        ...entry.theatre,
-        distanceKm: Math.round(entry.distanceKm * 10) / 10,
-      }));
-    res.json({ theatres: nearby, maxKm });
+
+    // City search (priority 2)
+    if (city) {
+      const theatres = await Theatre.find({ city: { $regex: city, $options: 'i' } }).sort({ name: 1 });
+      return res.json({ theatres: theatres.map(withGeo), type: 'city', city });
+    }
+
+    // State search (priority 3)
+    if (state) {
+      const theatres = await Theatre.find({ state: { $regex: state, $options: 'i' } }).sort({ city: 1, name: 1 });
+      return res.json({ theatres: theatres.map(withGeo), type: 'state', state });
+    }
+
+    // No criteria provided
+    return res.status(400).json({ message: 'Provide lat/lng (geolocation) or city or state parameter' });
   })
 );
 
@@ -69,6 +88,7 @@ const pickLocationFields = (body) => {
     fields.state = state;
   }
   if (body.name !== undefined) fields.name = String(body.name).trim();
+  if (body.area !== undefined) fields.area = String(body.area).trim();
   if (body.address !== undefined) fields.address = String(body.address).trim();
   if (body.pincode !== undefined) {
     const pincode = String(body.pincode).trim();
@@ -146,73 +166,6 @@ router.delete(
     }
     await theatre.deleteOne();
     res.json({ message: 'Theatre deleted.' });
-  })
-);
-
-// GET /api/theatres/nearby — find theatres near user location (geotag)
-// Query params: lat, lng, radius (optional, default 15km)
-// Falls back to city/state if geolocation fails
-router.get(
-  '/nearby',
-  asyncHandler(async (req, res) => {
-    const { lat, lng, radius = 15, city, state } = req.query;
-
-    // Try geolocation-based search first
-    if (lat && lng) {
-      const latNum = parseFloat(lat);
-      const lngNum = parseFloat(lng);
-      
-      if (isValidCoordinates(latNum, lngNum)) {
-        const radiusNum = parseFloat(radius) || 15;
-        const theatres = await Theatre.find({
-          lat: { $ne: null },
-          lng: { $ne: null },
-        }).sort({ city: 1, name: 1 });
-
-        const nearby = findNearbyTheatres(theatres, latNum, lngNum, radiusNum);
-        return res.json({
-          type: 'geolocation',
-          lat: latNum,
-          lng: lngNum,
-          radiusKm: radiusNum,
-          theatres: nearby.map(withGeo),
-          count: nearby.length,
-        });
-      }
-    }
-
-    // Fallback to city-based search
-    if (city) {
-      const theatres = findTheatresByCity(
-        await Theatre.find().sort({ name: 1 }),
-        city
-      );
-      return res.json({
-        type: 'city',
-        city,
-        theatres: theatres.map(withGeo),
-        count: theatres.length,
-      });
-    }
-
-    // Fallback to state-based search
-    if (state) {
-      const theatres = findTheatresByState(
-        await Theatre.find().sort({ city: 1, name: 1 }),
-        state
-      );
-      return res.json({
-        type: 'state',
-        state,
-        theatres: theatres.map(withGeo),
-        count: theatres.length,
-      });
-    }
-
-    // No search criteria provided
-    return res.status(400).json({
-      message: 'Provide lat/lng (geolocation) or city or state for search',
-    });
   })
 );
 
