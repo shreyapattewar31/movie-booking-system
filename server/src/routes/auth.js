@@ -91,14 +91,20 @@ const issueOtp = async ({ email, identifier, purpose, payload }) => {
   return { code };
 };
 
-// POST /api/auth/otp/request — send a one-time code to the account's email.
-// purpose 'register' takes { name, email, mobile, state?, city?, pincode? };
-// purpose 'login' takes { identifier } where identifier is an email or mobile.
+// POST /api/auth/otp/request — send a one-time code to the account's email or mobile.
+// purpose 'register' takes { name, email, mobile, state?, city?, pincode?, otpMethod? };
+// purpose 'login' takes { identifier, otpMethod? } where identifier is an email or mobile.
+// otpMethod: 'email' | 'sms' | 'both' (default: 'both')
 router.post(
   '/otp/request',
   authLimiter,
   asyncHandler(async (req, res) => {
     const purpose = req.body.purpose === 'register' ? 'register' : 'login';
+    const otpMethod = (req.body.otpMethod || 'email').toLowerCase(); // 'email', 'sms', or 'both'
+
+    if (!['email', 'sms', 'both'].includes(otpMethod)) {
+      return res.status(400).json({ message: "otpMethod must be 'email', 'sms', or 'both'." });
+    }
 
     let email;
     let identifier;
@@ -151,6 +157,7 @@ router.post(
       }
       email = user.email;
       identifier = parsed.identifier;
+      mobile = user.mobile;
     }
 
     const { code, error, status } = await issueOtp({ email, identifier, purpose, payload });
@@ -159,29 +166,62 @@ router.post(
     console.log(`[OTP] ${purpose} code for ${email}: ${code}`);
 
     // Determine the mobile number to use for SMS / WhatsApp delivery.
-    // For register: mobile is in payload. For login: look up the user's mobile.
     const otpMobile =
       purpose === 'register'
         ? payload.mobile || null
-        : (await User.findOne({ email }))?.mobile || null;
+        : mobile || null;
 
-    // Fire all three channels concurrently; failures are logged but don't block.
-    const [emailResult, smsResult, waResult] = await Promise.allSettled([
-      sendOtpEmail({ to: email, code, purpose, name: payload.name }),
-      otpMobile ? sendOtpSms(otpMobile, code, purpose) : Promise.resolve({ sent: false, reason: 'no mobile' }),
-      otpMobile ? sendOtpWhatsApp(otpMobile, code, purpose) : Promise.resolve({ sent: false, reason: 'no mobile' }),
-    ]);
+    // Send based on otpMethod preference
+    const sendPromises = [];
+
+    if (otpMethod === 'email' || otpMethod === 'both') {
+      sendPromises.push(
+        sendOtpEmail({ to: email, code, purpose, name: payload.name || undefined })
+      );
+    } else {
+      sendPromises.push(Promise.resolve({ sent: false, reason: 'not requested' }));
+    }
+
+    if ((otpMethod === 'sms' || otpMethod === 'both') && otpMobile) {
+      sendPromises.push(sendOtpSms(otpMobile, code, purpose));
+    } else {
+      sendPromises.push(Promise.resolve({ sent: false, reason: otpMobile ? 'not requested' : 'no mobile' }));
+    }
+
+    if ((otpMethod === 'sms' || otpMethod === 'both') && otpMobile) {
+      sendPromises.push(sendOtpWhatsApp(otpMobile, code, purpose));
+    } else {
+      sendPromises.push(Promise.resolve({ sent: false, reason: otpMobile ? 'not requested' : 'no mobile' }));
+    }
+
+    const [emailResult, smsResult, waResult] = await Promise.allSettled(sendPromises);
 
     const emailSent = emailResult.status === 'fulfilled' && emailResult.value?.sent;
     const smsSent   = smsResult.status   === 'fulfilled' && smsResult.value?.sent;
     const waSent    = waResult.status    === 'fulfilled' && waResult.value?.sent;
 
+    // Build response message
+    let sentToMsg = '';
+    if (emailSent) sentToMsg += maskEmail(email);
+    if (smsSent && sentToMsg) sentToMsg += ' and SMS';
+    else if (smsSent) sentToMsg += `${otpMobile.slice(-4)}` + ' (SMS)';
+
+    if (!emailSent && !smsSent) {
+      return res.status(500).json({
+        message: 'Failed to send OTP. Please try again.',
+        emailDelivered: false,
+        smsDelivered: false,
+        whatsappDelivered: false,
+      });
+    }
+
     res.json({
-      message: `${purpose === 'register' ? 'Registration' : 'Login'} code sent to ${maskEmail(email)}. It expires in ${OTP_TTL_MINUTES} minutes.`,
-      sentTo: maskEmail(email),
+      message: `${purpose === 'register' ? 'Registration' : 'Login'} code sent to ${sentToMsg}. It expires in ${OTP_TTL_MINUTES} minutes.`,
+      sentTo: sentToMsg,
       emailDelivered: emailSent,
       smsDelivered: smsSent,
       whatsappDelivered: waSent,
+      otpMethod,
       ...(process.env.NODE_ENV !== 'production' ? { debugCode: code } : {}),
     });
   })

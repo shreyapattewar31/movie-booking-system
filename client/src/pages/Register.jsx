@@ -9,8 +9,9 @@ export default function Register() {
   const { requestOtp, verifyOtp } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', mobile: '', state: '', city: '', pincode: '' });
+  const [otpMethod, setOtpMethod] = useState('email'); // 'email' or 'sms'
   const [code, setCode] = useState('');
-  const [step, setStep] = useState('details'); // details | otp
+  const [step, setStep] = useState('details'); // details | otpMethod | otp
   const [sentTo, setSentTo] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,7 +28,7 @@ export default function Register() {
     return '';
   };
 
-  const sendCode = async (ev) => {
+  const proceedToOtpMethod = async (ev) => {
     ev?.preventDefault();
     setError('');
     const problem = validate();
@@ -35,6 +36,12 @@ export default function Register() {
       setError(problem);
       return;
     }
+    setStep('otpMethod');
+  };
+
+  const sendCode = async (ev) => {
+    ev?.preventDefault();
+    setError('');
     setLoading(true);
     try {
       const data = await requestOtp({
@@ -45,11 +52,13 @@ export default function Register() {
         state: form.state,
         city: form.city,
         pincode: form.pincode,
+        otpMethod, // Pass the selected method
       });
       setSentTo(data.sentTo);
       setStep('otp');
     } catch (err) {
       setError(apiError(err));
+      setStep('otpMethod');
     } finally {
       setLoading(false);
     }
@@ -59,7 +68,7 @@ export default function Register() {
     ev.preventDefault();
     setError('');
     if (!/^\d{6}$/.test(code.trim())) {
-      setError('Enter the 6-digit code from your email.');
+      setError('Enter the 6-digit code from your email or SMS.');
       return;
     }
     setLoading(true);
@@ -80,7 +89,7 @@ export default function Register() {
       {error && <ErrorMsg message={error} />}
 
       {step === 'details' && (
-        <form onSubmit={sendCode} noValidate>
+        <form onSubmit={proceedToOtpMethod} noValidate>
           <label>
             Full name
             <input
@@ -115,8 +124,74 @@ export default function Register() {
             onChange={setField}
           />
           <button className="btn btn-block" disabled={loading}>
+            {loading ? 'Validating…' : 'Continue'}
+          </button>
+        </form>
+      )}
+
+      {step === 'otpMethod' && (
+        <form onSubmit={sendCode} noValidate>
+          <p className="muted" style={{ marginBottom: '20px' }}>
+            How would you like to receive the verification code?
+          </p>
+          <div style={{ display: 'grid', gap: '12px', marginBottom: '20px' }}>
+            <label style={{ 
+              padding: '15px', 
+              border: otpMethod === 'email' ? '2px solid #E50914' : '1px solid #ddd',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              backgroundColor: otpMethod === 'email' ? '#fff5f5' : 'white',
+              transition: 'all 0.2s'
+            }}>
+              <input
+                type="radio"
+                value="email"
+                checked={otpMethod === 'email'}
+                onChange={(e) => setOtpMethod(e.target.value)}
+                style={{ marginRight: '12px' }}
+              />
+              <span style={{ fontWeight: '500' }}>📧 Email</span>
+              <p style={{ margin: '5px 0 0 24px', fontSize: '13px', color: '#666' }}>
+                Code will be sent to {form.email}
+              </p>
+            </label>
+
+            <label style={{ 
+              padding: '15px', 
+              border: otpMethod === 'sms' ? '2px solid #E50914' : '1px solid #ddd',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              backgroundColor: otpMethod === 'sms' ? '#fff5f5' : 'white',
+              transition: 'all 0.2s'
+            }}>
+              <input
+                type="radio"
+                value="sms"
+                checked={otpMethod === 'sms'}
+                onChange={(e) => setOtpMethod(e.target.value)}
+                style={{ marginRight: '12px' }}
+              />
+              <span style={{ fontWeight: '500' }}>📱 SMS</span>
+              <p style={{ margin: '5px 0 0 24px', fontSize: '13px', color: '#666' }}>
+                Code will be sent to +91{form.mobile.replace(/\D/g, '').slice(-10)}
+              </p>
+            </label>
+          </div>
+
+          <button className="btn btn-block" disabled={loading}>
             {loading ? 'Sending code…' : 'Send OTP'}
           </button>
+
+          <div className="auth-alt">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => setStep('details')}
+              disabled={loading}
+            >
+              ← Back
+            </button>
+          </div>
         </form>
       )}
 
@@ -147,7 +222,14 @@ export default function Register() {
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={() => {
+              onClick={() => setStep('otpMethod')}
+              disabled={loading}
+            >
+              Change method
+            </button>
+          </div>
+        </form>
+      )}
                 setStep('details');
                 setCode('');
                 setError('');
