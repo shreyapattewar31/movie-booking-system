@@ -937,3 +937,167 @@ a.chip:hover, button.chip:hover { border-color: var(--accent); color: var(--text
   .poster-lg { width: 150px; }
   .table { display: block; overflow-x: auto; }
 }
+
+/* ── Seat Matrix Editor ────────────────────────────────────────────────── */
+.seat-matrix-editor {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px;
+  margin-top: 16px;
+}
+.sme-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.sme-header h2 { margin: 0 0 4px; }
+.sme-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.sme-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sme-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sme-seat-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.sme-seat-dot.sme-seat-blocked { background: #333; border: 1px solid #555; }
+.sme-rows { display: flex; flex-direction: column; gap: 10px; }
+.sme-row {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.sme-row-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.sme-row-label {
+  font-size: 1rem;
+  font-weight: 700;
+  min-width: 20px;
+  color: var(--text);
+}
+.sme-tier-select {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+}
+.sme-seat-count {
+  width: 56px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.sme-seat-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sme-seat {
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #fff;
+  transition: opacity 0.15s, transform 0.1s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sme-seat:hover { opacity: 0.8; transform: scale(1.08); }
+.sme-seat.sme-seat-blocked {
+  background: #2b3446 !important;
+  color: var(--muted);
+  border: 1px dashed #444;
+}
+.sme-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.sme-save-msg {
+  color: var(--green);
+  font-size: 14px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: rgba(46,204,113,0.08);
+  border-radius: 7px;
+  border: 1px solid rgba(46,204,113,0.2);
+}
+
+/* ── Screen chips (Theatre list) ────────────────────────────────────────── */
+.screen-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.screen-chip {
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.screen-chip:hover { border-color: var(--accent); color: var(--text); }
+.screen-chip.screen-chip-custom { border-color: var(--green); color: var(--green); }
+.screen-chip-badge { font-size: 10px; }
+
+/* ── Razorpay panel ──────────────────────────────────────────────────────── */
+.razorpay-panel {
+  padding: 16px 0 8px;
+}
+.razorpay-methods {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.razorpay-btn {
+  background: #3395ff;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.razorpay-btn:hover { background: #1a84ff; }

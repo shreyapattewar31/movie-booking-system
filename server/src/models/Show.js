@@ -40,7 +40,7 @@ const showSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Total seats is required'],
       min: [10, 'A show must have at least 10 seats'],
-      max: [260, 'A show can have at most 260 seats (rows A-Z, 10 per row)'],
+      max: [1300, 'A show can have at most 1300 seats (26 rows × 50 per row)'],
     },
     pricing: {
       silver: { type: Number, required: [true, 'Silver price is required'], min: 0 },
@@ -51,6 +51,16 @@ const showSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    /**
+     * Snapshot of the custom seat layout used when this show was created.
+     * Stored so the seat map stays consistent even if the theatre layout is later edited.
+     * Each entry: { rowLabel, tier, seats: [{seatNum, blocked}] }
+     * Empty array = use legacy auto-grid.
+     */
+    layoutSnapshot: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );
@@ -59,7 +69,37 @@ showSchema.virtual('availableSeats').get(function () {
   return this.totalSeats - this.bookedSeats.length;
 });
 
-// Seat labels for a layout: rows A.. with 10 seats each, e.g. A1..A10, B1..B10.
+/**
+ * Build the full list of bookable seat labels from a custom layout snapshot.
+ * Blocked seats are excluded — they are never shown or bookable.
+ * Returns labels like A1, A2, B3, etc.
+ */
+export const seatLabelsFromLayout = (layoutRows) => {
+  const labels = [];
+  for (const row of layoutRows) {
+    for (const seat of row.seats) {
+      if (!seat.blocked) {
+        labels.push(`${row.rowLabel}${seat.seatNum}`);
+      }
+    }
+  }
+  return labels;
+};
+
+/**
+ * Build all seat labels (including blocked) from layout — used for validation.
+ */
+export const allSeatLabelsFromLayout = (layoutRows) => {
+  const labels = [];
+  for (const row of layoutRows) {
+    for (const seat of row.seats) {
+      labels.push(`${row.rowLabel}${seat.seatNum}`);
+    }
+  }
+  return labels;
+};
+
+// Seat labels for the legacy auto-grid: rows A.. with 10 seats each.
 export const seatLabelsFor = (totalSeats) => {
   const labels = [];
   for (let i = 0; i < totalSeats; i++) {
@@ -70,6 +110,9 @@ export const seatLabelsFor = (totalSeats) => {
 };
 
 showSchema.methods.seatLabels = function () {
+  if (this.layoutSnapshot && this.layoutSnapshot.length > 0) {
+    return seatLabelsFromLayout(this.layoutSnapshot);
+  }
   return seatLabelsFor(this.totalSeats);
 };
 
@@ -85,25 +128,57 @@ export const TIER_LABELS = {
 export const CLEANUP_BUFFER_MINUTES = 20;
 export const TAX_RATE = 0.18;
 
-// Tier policy: rows A–B Silver, C–E Gold, F onwards Recliner.
+/**
+ * Determine the tier for a seat label.
+ * Custom layout: look it up in the layout snapshot.
+ * Legacy: rows A–B Silver, C–E Gold, F onwards Recliner.
+ */
+export const seatTierFromLayout = (label, layoutRows) => {
+  if (!layoutRows || layoutRows.length === 0) return null;
+  const rowChar = label[0];
+  const row = layoutRows.find((r) => r.rowLabel === rowChar);
+  return row ? row.tier : 'silver';
+};
+
 export const seatTier = (label) => {
   const rowIndex = label.charCodeAt(0) - 65;
   return rowIndex < 2 ? 'silver' : rowIndex < 5 ? 'gold' : 'recliner';
 };
 
+/**
+ * Returns a { label -> price } map for all bookable seats in a show.
+ * Uses custom layout when present, otherwise auto-grid.
+ */
 export const seatPricesFor = (show) => {
   const prices = {};
-  for (const label of seatLabelsFor(show.totalSeats)) {
-    prices[label] = show.pricing[seatTier(label)];
+  const hasLayout = show.layoutSnapshot && show.layoutSnapshot.length > 0;
+  const labels = hasLayout
+    ? seatLabelsFromLayout(show.layoutSnapshot)
+    : seatLabelsFor(show.totalSeats);
+  for (const label of labels) {
+    const tier = hasLayout
+      ? seatTierFromLayout(label, show.layoutSnapshot)
+      : seatTier(label);
+    prices[label] = show.pricing[tier];
   }
   return prices;
+};
+
+/**
+ * seatTierForShow: returns tier for a given label, respecting custom layout.
+ */
+export const seatTierForShow = (label, show) => {
+  if (show.layoutSnapshot && show.layoutSnapshot.length > 0) {
+    return seatTierFromLayout(label, show.layoutSnapshot);
+  }
+  return seatTier(label);
 };
 
 // Prices are always derived server-side from seat labels, never from client input.
 export const calculatePriceBreakdown = (show, seats) => {
   const grouped = new Map();
   for (const label of seats) {
-    const tier = seatTier(label);
+    const tier = seatTierForShow(label, show);
     const unitPrice = show.pricing[tier];
     const current = grouped.get(tier) || {
       tier,
@@ -126,7 +201,6 @@ export const calculatePriceBreakdown = (show, seats) => {
 export const totalForSeats = (show, seats) => calculatePriceBreakdown(show, seats).grandTotal;
 
 // Full itemised order: tickets + F&B add-ons + promo discount + fee + tax.
-// This is the single source of truth for every amount charged.
 export const buildOrderTotals = ({ show, seats, addons = [], promo = null }) => {
   const tickets = calculatePriceBreakdown(show, seats);
   const addonItems = addons.map((a) => ({

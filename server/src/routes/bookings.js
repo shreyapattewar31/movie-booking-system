@@ -14,6 +14,9 @@ import { asyncHandler } from '../middleware/error.js';
 import { expirePendingBookings, HOLD_MINUTES } from '../utils/holds.js';
 import { sendTicketEmail } from '../utils/sendTicketEmail.js';
 import { sendCancellationEmail } from '../utils/sendCancellationEmail.js';
+import { sendTicketSms, sendCancellationSms } from '../utils/sms.js';
+import { sendTicketWhatsApp, sendCancellationWhatsApp } from '../utils/whatsapp.js';
+import { generateTicketPDF } from '../utils/generateTicketPDF.js';
 import { getCombo } from '../utils/combos.js';
 import { resolvePromo } from '../utils/promos.js';
 import PromoCode from '../models/PromoCode.js';
@@ -46,7 +49,7 @@ const parseAddons = (addons) => {
 
 const populateBooking = [
   { path: 'show', populate: [{ path: 'movie' }, { path: 'theatre', select: 'city name' }] },
-  { path: 'user', select: 'name email' },
+  { path: 'user', select: 'name email mobile' },
 ];
 
 // POST /api/bookings — reserve seats (with optional F&B add-ons and promo code);
@@ -382,12 +385,28 @@ router.post(
       await populated.save();
     }
 
-    const emailResult = await sendTicketEmail(populated);
-    if (emailResult.sent) {
+    // Generate PDF first (used for both email and WhatsApp)
+    let pdfBuffer;
+    try {
+      pdfBuffer = await generateTicketPDF(populated);
+    } catch (err) {
+      console.warn(`[Booking.pay] Failed to generate PDF: ${err.message}`);
+      pdfBuffer = null;
+    }
+
+    const [emailResult, smsResult, waResult] = await Promise.allSettled([
+      sendTicketEmail(populated),
+      sendTicketSms(populated),
+      sendTicketWhatsApp(populated, pdfBuffer),
+    ]);
+    const emailSent    = emailResult.status === 'fulfilled' && emailResult.value?.sent;
+    const smsSent      = smsResult.status   === 'fulfilled' && smsResult.value?.sent;
+    const whatsappSent = waResult.status    === 'fulfilled' && waResult.value?.sent;
+    if (emailSent) {
       populated.emailSentAt = new Date();
       await populated.save();
     }
-    res.json({ booking: populated, emailSent: emailResult.sent });
+    res.json({ booking: populated, emailSent, smsSent, whatsappSent });
   })
 );
 
@@ -478,11 +497,20 @@ router.patch(
     });
 
     const populated = await booking.populate(populateBooking);
-    const emailResult = await sendCancellationEmail(populated);
+    const [emailResult, cancelSmsResult, cancelWaResult] = await Promise.allSettled([
+      sendCancellationEmail(populated),
+      sendCancellationSms(populated),
+      sendCancellationWhatsApp(populated),
+    ]);
+    const emailSent    = emailResult.status    === 'fulfilled' && emailResult.value?.sent;
+    const smsSent      = cancelSmsResult.status === 'fulfilled' && cancelSmsResult.value?.sent;
+    const whatsappSent = cancelWaResult.status  === 'fulfilled' && cancelWaResult.value?.sent;
     res.json({
       booking: populated,
       refund: { policy: refund.policy, amount: refund.amount },
-      emailSent: emailResult.sent,
+      emailSent,
+      smsSent,
+      whatsappSent,
       message: `Booking cancelled. ${refund.amount > 0 ? `Refund of ₹${refund.amount} initiated.` : 'No refund due.'}`,
     });
   })

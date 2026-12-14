@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import Show, {
   seatLabelsFor,
+  seatLabelsFromLayout,
   seatPricesFor,
   seatTier,
+  seatTierForShow,
   CONVENIENCE_FEE_RATE,
   CLEANUP_BUFFER_MINUTES,
   TIER_LABELS,
@@ -75,10 +77,12 @@ router.get(
       .populate('movie')
       .populate('theatre', 'city name screens');
     if (!show) return res.status(404).json({ message: 'Show not found.' });
+    // GET /api/shows/:id — also return seat tier map respecting custom layout
     const seatPrices = seatPricesFor(show);
     const seatTiers = Object.fromEntries(
-      Object.keys(seatPrices).map((label) => [label, seatTier(label)])
+      Object.keys(seatPrices).map((label) => [label, seatTierForShow(label, show)])
     );
+    const hasCustomLayout = show.layoutSnapshot && show.layoutSnapshot.length > 0;
     res.json({
       show,
       seatLabels: show.seatLabels(),
@@ -88,6 +92,7 @@ router.get(
       tierLabels: TIER_LABELS,
       convenienceFeeRate: CONVENIENCE_FEE_RATE,
       taxRate: TAX_RATE,
+      layoutSnapshot: hasCustomLayout ? show.layoutSnapshot : null,
     });
   })
 );
@@ -126,6 +131,10 @@ router.post(
       pricing,
       theatre: theatreDoc?._id || null,
       city: theatreDoc?.city || '',
+      // Snapshot the theatre's custom layout for this screen (if any).
+      // The snapshot is stored with the show so the seat map stays stable
+      // even if the theatre layout is later edited by an admin.
+      layoutSnapshot: theatreDoc?.layoutForScreen(screen)?.rows || [],
     });
     res.status(201).json({ show: await show.populate(['movie', { path: 'theatre', select: 'city name screens' }]) });
   })

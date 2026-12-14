@@ -113,7 +113,7 @@ const bookingSchema = new mongoose.Schema(
       type: Date,
     },
     payment: {
-      method: { type: String, enum: ['card', 'upi'] },
+      method: { type: String, enum: ['card', 'upi', 'razorpay'] },
       transactionId: String,
       paidAt: Date,
     },

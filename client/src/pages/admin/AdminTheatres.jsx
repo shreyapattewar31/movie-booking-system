@@ -3,6 +3,7 @@ import api, { apiError } from '../../api';
 import AdminNav from '../../components/AdminNav';
 import Modal from '../../components/Modal';
 import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
+import SeatMatrixEditor from '../../components/SeatMatrixEditor';
 
 const emptyForm = {
   city: '',
@@ -27,6 +28,8 @@ export default function AdminTheatres() {
   const [formErrors, setFormErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
+  const [matrixTheatre, setMatrixTheatre] = useState(null);
+  const [matrixScreen, setMatrixScreen] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -73,6 +76,12 @@ export default function AdminTheatres() {
     setFormErrors({});
     setModalError('');
     setModalOpen(true);
+  };
+
+  const openMatrix = (theatre, screen) => {
+    setMatrixTheatre(theatre);
+    setMatrixScreen(screen);
+    setModalOpen(false);
   };
 
   const validate = () => {
@@ -135,13 +144,29 @@ export default function AdminTheatres() {
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
+  if (matrixTheatre && matrixScreen) {
+    return (
+      <section>
+        <AdminNav />
+        <SeatMatrixEditor
+          theatreId={matrixTheatre._id}
+          screenName={matrixScreen}
+          onClose={() => {
+            setMatrixTheatre(null);
+            setMatrixScreen(null);
+          }}
+        />
+      </section>
+    );
+  }
+
   return (
     <section>
       <AdminNav />
       <div className="page-head">
         <div>
           <h1>Theatres &amp; Cities</h1>
-          <p className="muted">Group shows by city → theatre → screen.</p>
+          <p className="muted">Group shows by city → theatre → screen. Click a screen to edit its seat matrix.</p>
         </div>
         <div className="head-actions">
           <button className="btn" onClick={openAdd}>
@@ -158,7 +183,7 @@ export default function AdminTheatres() {
             <tr>
               <th>City</th>
               <th>Theatre</th>
-              <th>Screens</th>
+              <th>Screens (click to edit seat matrix)</th>
               <th></th>
             </tr>
           </thead>
@@ -168,9 +193,30 @@ export default function AdminTheatres() {
                 <td><strong>{t.city}</strong>{t.state && <span className="muted small"> · {t.state}</span>}</td>
                 <td>
                   {t.name}
-                  {t.lat != null && t.lng != null && <span className="badge badge-success" style={{ marginLeft: 8 }}>geo-tagged</span>}
+                  {t.lat != null && t.lng != null && (
+                    <span className="badge badge-success" style={{ marginLeft: 8 }}>geo-tagged</span>
+                  )}
                 </td>
-                <td className="muted small">{(t.screens || []).join(', ')}</td>
+                <td>
+                  <div className="screen-chips">
+                    {(t.screens || []).map((sc) => {
+                      const hasCustomLayout = Array.isArray(t.seatLayouts) &&
+                        t.seatLayouts.some((l) => l.screen === sc && l.rows?.length > 0);
+                      return (
+                        <button
+                          key={sc}
+                          type="button"
+                          className={`screen-chip ${hasCustomLayout ? 'screen-chip-custom' : ''}`}
+                          onClick={() => openMatrix(t, sc)}
+                          title={hasCustomLayout ? 'Custom seat layout configured — click to edit' : 'Click to configure seat matrix'}
+                        >
+                          {sc}
+                          {hasCustomLayout && <span className="screen-chip-badge">✓</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </td>
                 <td className="row-actions">
                   <button className="btn btn-outline btn-sm" onClick={() => openEdit(t)}>Edit</button>
                   <button className="btn btn-danger btn-sm" onClick={() => remove(t)}>Delete</button>
@@ -180,7 +226,6 @@ export default function AdminTheatres() {
           </tbody>
         </table>
       )}
-
       {modalOpen && (
         <Modal title={editing ? 'Edit theatre' : 'Add theatre'} onClose={() => setModalOpen(false)}>
           {modalError && <ErrorMsg message={modalError} />}
@@ -190,9 +235,7 @@ export default function AdminTheatres() {
                 City
                 <input value={form.city} onChange={set('city')} placeholder="e.g. Mumbai" list="city-list" />
                 <datalist id="city-list">
-                  {cities.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
+                  {cities.map((c) => <option key={c} value={c} />)}
                 </datalist>
                 {formErrors.city && <span className="field-error">{formErrors.city}</span>}
               </label>
@@ -207,9 +250,7 @@ export default function AdminTheatres() {
                 State
                 <select value={form.state} onChange={set('state')}>
                   <option value="">Select state</option>
-                  {stateNames.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
+                  {stateNames.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
               <label>
@@ -239,6 +280,7 @@ export default function AdminTheatres() {
               <input value={form.screens} onChange={set('screens')} placeholder="Screen 1, Screen 2, Screen 3" />
               {formErrors.screens && <span className="field-error">{formErrors.screens}</span>}
             </label>
+            <p className="muted small">After saving, click any screen name in the table to open the seat matrix editor.</p>
             <button className="btn btn-block" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Add theatre'}
             </button>

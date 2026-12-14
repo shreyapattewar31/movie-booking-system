@@ -5,6 +5,8 @@ import rateLimit from 'express-rate-limit';
 import User from '../models/User.js';
 import Otp from '../models/Otp.js';
 import { sendOtpEmail } from '../utils/sendOtpEmail.js';
+import { sendOtpSms } from '../utils/sms.js';
+import { sendOtpWhatsApp } from '../utils/whatsapp.js';
 import { protect } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import {
@@ -155,11 +157,31 @@ router.post(
     if (error) return res.status(status).json({ message: error });
 
     console.log(`[OTP] ${purpose} code for ${email}: ${code}`);
-    const sent = await sendOtpEmail({ to: email, code, purpose, name: payload.name });
+
+    // Determine the mobile number to use for SMS / WhatsApp delivery.
+    // For register: mobile is in payload. For login: look up the user's mobile.
+    const otpMobile =
+      purpose === 'register'
+        ? payload.mobile || null
+        : (await User.findOne({ email }))?.mobile || null;
+
+    // Fire all three channels concurrently; failures are logged but don't block.
+    const [emailResult, smsResult, waResult] = await Promise.allSettled([
+      sendOtpEmail({ to: email, code, purpose, name: payload.name }),
+      otpMobile ? sendOtpSms(otpMobile, code, purpose) : Promise.resolve({ sent: false, reason: 'no mobile' }),
+      otpMobile ? sendOtpWhatsApp(otpMobile, code, purpose) : Promise.resolve({ sent: false, reason: 'no mobile' }),
+    ]);
+
+    const emailSent = emailResult.status === 'fulfilled' && emailResult.value?.sent;
+    const smsSent   = smsResult.status   === 'fulfilled' && smsResult.value?.sent;
+    const waSent    = waResult.status    === 'fulfilled' && waResult.value?.sent;
+
     res.json({
       message: `${purpose === 'register' ? 'Registration' : 'Login'} code sent to ${maskEmail(email)}. It expires in ${OTP_TTL_MINUTES} minutes.`,
       sentTo: maskEmail(email),
-      emailDelivered: Boolean(sent?.sent),
+      emailDelivered: emailSent,
+      smsDelivered: smsSent,
+      whatsappDelivered: waSent,
       ...(process.env.NODE_ENV !== 'production' ? { debugCode: code } : {}),
     });
   })

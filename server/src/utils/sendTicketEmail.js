@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { sendMail, emailTransportLabel } from './mailer.js';
+import { generateTicketPDF } from './generateTicketPDF.js';
 
 const formatTime12h = (hhmm) => {
   if (!hhmm || !hhmm.includes(':')) return hhmm || '';
@@ -46,17 +47,21 @@ export const generateTicketQrBuffer = async (booking) => {
 
 export const sendTicketEmail = async (booking) => {
   let qrBuffer;
+  let pdfBuffer;
   try {
-    qrBuffer = await generateTicketQrBuffer(booking);
+    [qrBuffer, pdfBuffer] = await Promise.all([
+      generateTicketQrBuffer(booking),
+      generateTicketPDF(booking),
+    ]);
   } catch (err) {
-    console.warn(`[TicketEmail] Failed to generate QR code for booking ${booking._id}: ${err.message}`);
+    console.warn(`[TicketEmail] Failed to generate assets for booking ${booking._id}: ${err.message}`);
     return { sent: false, reason: err.message };
   }
 
   const recipient = booking.user?.email;
   if (!recipient) {
     console.warn(`[TicketEmail] No recipient email for booking ${booking._id}; skipping email.`);
-    return { sent: false, qrBuffer, reason: 'Recipient email missing' };
+    return { sent: false, pdfBuffer, reason: 'Recipient email missing' };
   }
 
   const show = booking.show || {};
@@ -147,6 +152,10 @@ export const sendTicketEmail = async (booking) => {
           <img src="cid:ticket-qr@movie-booking" alt="Ticket QR Code" width="180" height="180" style="display:block;margin:0 auto 8px;border-radius:8px;background:#ffffff;" />
           <div style="font-size:12px;color:#93a0b4;">Scan this QR code at the theatre entrance</div>
         </div>
+
+        <div style="margin-top:18px;padding:12px;background:#1e2533;border-radius:8px;text-align:center;font-size:12px;color:#93a0b4;">
+          📎 PDF ticket is attached. Download and show it at the theatre.
+        </div>
       </div>
     </div>
   `;
@@ -163,6 +172,11 @@ export const sendTicketEmail = async (booking) => {
         contentType: 'image/png',
         cid: 'ticket-qr@movie-booking',
       },
+      {
+        filename: `${ticketCode}-ticket.pdf`,
+        content: pdfBuffer,
+        contentType: 'application/pdf',
+      },
     ],
   });
 
@@ -170,7 +184,7 @@ export const sendTicketEmail = async (booking) => {
     console.warn(
       `[TicketEmail] Failed to send email to ${recipient} for booking ${booking._id} via ${emailTransportLabel()}: ${result.reason}`
     );
-    return { sent: false, qrBuffer, reason: result.reason };
+    return { sent: false, pdfBuffer, reason: result.reason };
   }
-  return { sent: true, messageId: result.messageId, qrBuffer };
+  return { sent: true, messageId: result.messageId, pdfBuffer };
 };

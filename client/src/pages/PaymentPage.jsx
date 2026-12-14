@@ -10,6 +10,17 @@ const emptyCard = { number: '4111 1111 1111 1111', name: '', expiry: '12/28', cv
 const formatCardNumber = (v) =>
   v.replace(/\D/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ');
 
+// Dynamically load the Razorpay checkout script.
+const loadRazorpayScript = () =>
+  new Promise((resolve) => {
+    if (window.Razorpay) return resolve(true);
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+
 export default function PaymentPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -17,7 +28,8 @@ export default function PaymentPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [payError, setPayError] = useState('');
-  const [method, setMethod] = useState('card');
+  const [method, setMethod] = useState('razorpay'); // razorpay | card | upi
+  const [razorpayAvailable, setRazorpayAvailable] = useState(null);
   const [card, setCard] = useState(emptyCard);
   const [upiId, setUpiId] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -55,6 +67,15 @@ export default function PaymentPage() {
   };
 
   useEffect(() => {
+    api.post('/payments/razorpay/order', { bookingId: 'probe' })
+      .catch((err) => {
+        const configured = err.response?.data?.razorpayConfigured !== false;
+        setRazorpayAvailable(configured);
+        if (!configured) setMethod('card');
+      });
+  }, []);
+
+  useEffect(() => {
     load();
   }, [id]);
 
@@ -79,26 +100,78 @@ export default function PaymentPage() {
     });
   };
 
-  // Updates food add-ons and/or the promo code on the pending booking; the server
-  // recomputes the totals and returns the refreshed booking.
   const updateOrder = async (promoCode) => {
     setUpdating(true);
     setExtrasError('');
     try {
       const { data } = await api.patch(`/bookings/${id}`, {
         addons: Object.entries(editAddons).map(([code, qty]) => ({ code, qty })),
-        promoCode:
-          promoCode === undefined ? booking.priceBreakdown?.promoCode || null : promoCode,
+        promoCode: promoCode === undefined ? booking.priceBreakdown?.promoCode || null : promoCode,
       });
       setBooking(data.booking);
-      setEditAddons(
-        Object.fromEntries((data.booking.priceBreakdown?.addons || []).map((a) => [a.code, a.qty]))
-      );
+      setEditAddons(Object.fromEntries((data.booking.priceBreakdown?.addons || []).map((a) => [a.code, a.qty])));
       setPromoInput('');
     } catch (err) {
       setExtrasError(apiError(err));
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const payWithRazorpay = async () => {
+    setPaying(true);
+    setPayError('');
+    try {
+      const loaded = await loadRazorpayScript();
+      if (!loaded) {
+        setPayError('Could not load Razorpay checkout. Check your internet connection.');
+        return;
+      }
+
+      const { data: orderData } = await api.post('/payments/razorpay/order', { bookingId: id });
+
+      await new Promise((resolve, reject) => {
+        const rzp = new window.Razorpay({
+          key: orderData.keyId,
+          amount: orderData.amount,
+          currency: orderData.currency,
+          name: 'Movie Booking System',
+          description: booking.movieTitle || 'Movie Ticket',
+          order_id: orderData.orderId,
+          prefill: {
+            name: booking.user?.name || '',
+            email: booking.user?.email || '',
+            contact: booking.user?.mobile || '',
+          },
+          theme: { color: '#e50914' },
+          handler: async (response) => {
+            try {
+              const { data } = await api.post('/payments/razorpay/verify', {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                bookingId: id,
+              });
+              navigate(`/bookings/${id}/ticket`, {
+                replace: true,
+                state: { booking: data.booking, emailSent: data.emailSent },
+              });
+              resolve();
+            } catch (err) {
+              reject(new Error(apiError(err)));
+            }
+          },
+          modal: { ondismiss: () => reject(new Error('DISMISSED')) },
+        });
+        rzp.on('payment.failed', (resp) => {
+          reject(new Error(resp.error?.description || 'Payment failed.'));
+        });
+        rzp.open();
+      });
+    } catch (err) {
+      if (err.message !== 'DISMISSED') setPayError(err.message);
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -109,14 +182,14 @@ export default function PaymentPage() {
       if (!card.name.trim()) e.name = 'Cardholder name is required.';
       if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(card.expiry)) e.expiry = 'Use MM/YY format.';
       if (!/^\d{3}$/.test(card.cvv)) e.cvv = 'CVV must be 3 digits.';
-    } else if (!/^[\w.\-]+@[a-zA-Z]+$/.test(upiId)) {
-      e.upiId = 'Enter a valid UPI ID (e.g. name@bank).';
+    } else if (method === 'upi') {
+      if (!/^[\w.\-]+@[a-zA-Z]+$/.test(upiId)) e.upiId = 'Enter a valid UPI ID (e.g. name@bank).';
     }
     setFieldErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  const pay = async (ev) => {
+  const paySimulated = async (ev) => {
     ev.preventDefault();
     setPayError('');
     if (!validate()) return;
@@ -166,9 +239,7 @@ export default function PaymentPage() {
     return (
       <div className="auth-card success-card">
         <h2>Payment session {booking.status}</h2>
-        <p className="muted">
-          The seat hold for this booking was released. Please pick your seats again.
-        </p>
+        <p className="muted">The seat hold for this booking was released. Please pick your seats again.</p>
         <div className="btn-row">
           <Link className="btn" to={`/movies/${show.movie?._id}`}>Back to shows</Link>
         </div>
@@ -178,6 +249,7 @@ export default function PaymentPage() {
 
   const mins = Math.floor(secondsLeft / 60);
   const secs = String(secondsLeft % 60).padStart(2, '0');
+  const isRazorpay = method === 'razorpay';
 
   return (
     <div className="payment-page">
@@ -375,79 +447,108 @@ export default function PaymentPage() {
 
         <div className="pay-panel">
           <div className="tabs pay-tabs">
+            {razorpayAvailable !== false && (
+              <button className={method === 'razorpay' ? 'tab active' : 'tab'} onClick={() => setMethod('razorpay')}>
+                Pay Online
+              </button>
+            )}
             <button className={method === 'card' ? 'tab active' : 'tab'} onClick={() => setMethod('card')}>
-              Card
+              Demo Card
             </button>
             <button className={method === 'upi' ? 'tab active' : 'tab'} onClick={() => setMethod('upi')}>
-              UPI
+              Demo UPI
             </button>
           </div>
 
           {payError && <ErrorMsg message={payError} />}
 
-          <form onSubmit={pay} noValidate>
-            {method === 'card' ? (
-              <>
-                <label>
-                  Card number
-                  <input
-                    inputMode="numeric"
-                    value={card.number}
-                    onChange={(e) => setCard({ ...card, number: formatCardNumber(e.target.value) })}
-                  />
-                  {fieldErrors.number && <span className="field-error">{fieldErrors.number}</span>}
-                </label>
-                <label>
-                  Cardholder name
-                  <input
-                    value={card.name}
-                    onChange={(e) => setCard({ ...card, name: e.target.value })}
-                    placeholder="Name on card"
-                  />
-                  {fieldErrors.name && <span className="field-error">{fieldErrors.name}</span>}
-                </label>
-                <div className="form-row">
-                  <label>
-                    Expiry (MM/YY)
-                    <input
-                      value={card.expiry}
-                      onChange={(e) => setCard({ ...card, expiry: e.target.value.slice(0, 5) })}
-                    />
-                    {fieldErrors.expiry && <span className="field-error">{fieldErrors.expiry}</span>}
-                  </label>
-                  <label>
-                    CVV
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      value={card.cvv}
-                      onChange={(e) => setCard({ ...card, cvv: e.target.value.replace(/\D/g, '').slice(0, 3) })}
-                    />
-                    {fieldErrors.cvv && <span className="field-error">{fieldErrors.cvv}</span>}
-                  </label>
-                </div>
-              </>
-            ) : (
-              <label>
-                UPI ID
-                <input
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  placeholder="yourname@bank"
-                />
-                {fieldErrors.upiId && <span className="field-error">{fieldErrors.upiId}</span>}
-              </label>
-            )}
-            <button className="btn btn-block" disabled={paying}>
-              {paying ? 'Processing payment…' : `Pay ₹${booking.totalAmount}`}
-            </button>
-          </form>
+          {isRazorpay && (
+            <div className="razorpay-panel">
+              <p className="muted">
+                Pay securely via <strong>Razorpay</strong> — Card, UPI, Net Banking, Wallets and more.
+              </p>
+              <ul className="razorpay-methods muted small">
+                <li>💳 Credit / Debit Card</li>
+                <li>📱 UPI (PhonePe, GPay, Paytm, BHIM)</li>
+                <li>🏦 Net Banking</li>
+                <li>👛 Wallets (Paytm, Mobikwik, etc.)</li>
+              </ul>
+              <button className="btn btn-block razorpay-btn" disabled={paying} onClick={payWithRazorpay}>
+                {paying ? 'Opening checkout…' : `Pay ₹${booking.totalAmount} with Razorpay`}
+              </button>
+              <p className="muted small" style={{ marginTop: 8, textAlign: 'center' }}>
+                You'll be redirected to Razorpay's secure checkout.
+              </p>
+            </div>
+          )}
 
-          <div className="hint-box">
-            <strong>Demo payment — no real money is charged.</strong>
-            <span>Any valid-looking card/UPI succeeds.</span>
-            <span>Card ending 0000 or UPI starting fail@ simulates a decline.</span>
-          </div>
+          {!isRazorpay && (
+            <form onSubmit={paySimulated} noValidate>
+              {method === 'card' ? (
+                <>
+                  <label>
+                    Card number
+                    <input
+                      inputMode="numeric"
+                      value={card.number}
+                      onChange={(e) => setCard({ ...card, number: formatCardNumber(e.target.value) })}
+                    />
+                    {fieldErrors.number && <span className="field-error">{fieldErrors.number}</span>}
+                  </label>
+                  <label>
+                    Cardholder name
+                    <input
+                      value={card.name}
+                      onChange={(e) => setCard({ ...card, name: e.target.value })}
+                      placeholder="Name on card"
+                    />
+                    {fieldErrors.name && <span className="field-error">{fieldErrors.name}</span>}
+                  </label>
+                  <div className="form-row">
+                    <label>
+                      Expiry (MM/YY)
+                      <input
+                        value={card.expiry}
+                        onChange={(e) => setCard({ ...card, expiry: e.target.value.slice(0, 5) })}
+                      />
+                      {fieldErrors.expiry && <span className="field-error">{fieldErrors.expiry}</span>}
+                    </label>
+                    <label>
+                      CVV
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        value={card.cvv}
+                        onChange={(e) => setCard({ ...card, cvv: e.target.value.replace(/\D/g, '').slice(0, 3) })}
+                      />
+                      {fieldErrors.cvv && <span className="field-error">{fieldErrors.cvv}</span>}
+                    </label>
+                  </div>
+                </>
+              ) : (
+                <label>
+                  UPI ID
+                  <input
+                    value={upiId}
+                    onChange={(e) => setUpiId(e.target.value)}
+                    placeholder="yourname@bank"
+                  />
+                  {fieldErrors.upiId && <span className="field-error">{fieldErrors.upiId}</span>}
+                </label>
+              )}
+              <button className="btn btn-block" disabled={paying}>
+                {paying ? 'Processing payment…' : `Pay ₹${booking.totalAmount}`}
+              </button>
+            </form>
+          )}
+
+          {!isRazorpay && (
+            <div className="hint-box">
+              <strong>Demo payment — no real money is charged.</strong>
+              <span>Any valid-looking card/UPI succeeds.</span>
+              <span>Card ending 0000 or UPI starting fail@ simulates a decline.</span>
+            </div>
+          )}
         </div>
       </div>
     </div>

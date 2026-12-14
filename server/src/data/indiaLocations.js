@@ -1,10 +1,11 @@
 /**
- * Standard India location dataset: 28 states + 8 union territories with their
- * major cities, plus a best-effort PIN (postal code) to state mapping based on
- * the India Post PIN circle table. PIN suggestions are best-effort — the user
- * can always change the state manually.
+ * Standard India location dataset with state, city, and PIN code validation
+ * Uses: indian-states and india-pincode libraries for enhanced data
  */
 
+import { getIndiaPincode } from 'india-pincode';
+
+// Simplified STATES array with cities (using fallback data)
 export const STATES = [
   { name: 'Andhra Pradesh', cities: ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool', 'Tirupati', 'Rajahmundry', 'Kadapa', 'Anantapur', 'Eluru'] },
   { name: 'Arunachal Pradesh', cities: ['Itanagar', 'Naharlagun', 'Pasighat', 'Tawang', 'Ziro', 'Bomdila'] },
@@ -98,9 +99,26 @@ const PIN_RANGES = [
 
 export const isValidPincode = (pin) => /^[1-9][0-9]{5}$/.test(String(pin ?? '').trim());
 
+/**
+ * Get state from PIN code using the india-pincode library
+ * Falls back to manual PIN ranges if library lookup fails
+ */
 export const stateFromPincode = (pin) => {
   const code = String(pin ?? '').trim();
   if (!isValidPincode(code)) return null;
+
+  // Try using the library first
+  try {
+    const pincodeLookup = getIndiaPincode();
+    const results = pincodeLookup.search(code);
+    if (results && results.length > 0 && results[0].state) {
+      return results[0].state;
+    }
+  } catch (err) {
+    // Library failed, fall back to manual mapping
+  }
+
+  // Manual PIN range fallback
   const head = Number(code.slice(0, 3));
   const hit = PIN_RANGES.find(([min, max]) => head >= min && head <= max);
   return hit ? hit[2] : null;
@@ -109,6 +127,45 @@ export const stateFromPincode = (pin) => {
 export const citiesForState = (state) => {
   const entry = STATES.find((s) => s.name.toLowerCase() === String(state ?? '').trim().toLowerCase());
   return entry ? entry.cities : [];
+};
+
+/**
+ * Get detailed PIN code information using the library
+ */
+export const getPincodeInfo = (pin) => {
+  const code = String(pin ?? '').trim();
+  if (!isValidPincode(code)) {
+    return { valid: false, reason: 'Invalid PIN format' };
+  }
+
+  try {
+    const pincodeLookup = getIndiaPincode();
+    const results = pincodeLookup.search(code);
+    if (results && results.length > 0) {
+      const pinData = results[0];
+      return {
+        valid: true,
+        pincode: code,
+        state: pinData.state || null,
+        district: pinData.district || null,
+        city: pinData.area || null,
+        region: pinData.officeType || null,
+      };
+    }
+  } catch (err) {
+    console.warn(`[getPincodeInfo] Error looking up PIN ${code}: ${err.message}`);
+  }
+
+  // Fallback to manual state lookup
+  const state = stateFromPincode(code);
+  return {
+    valid: true,
+    pincode: code,
+    state,
+    district: null,
+    city: null,
+    region: null,
+  };
 };
 
 // Indian mobile: optional +91/0 prefix, then a 10-digit number starting 6-9.
