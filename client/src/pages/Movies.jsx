@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
+import WishlistButton from '../components/WishlistButton';
 import Pagination from '../components/Pagination';
 
 const LANGUAGES = [
@@ -320,16 +321,21 @@ export default function Movies() {
           </div>
           <div className="recommended-row">
             {recommended.map((m) => (
-              <Link key={m._id} to={`/movies/${m._id}`} className="recommended-card">
-                <Poster movie={m} />
-                <div className="recommended-card-body">
-                  <h3>{m.title}</h3>
-                  <p className="muted small">
-                    {m.genre} · {m.language}
-                  </p>
-                  {m.ratingCount > 0 && <span className="movie-card-rating">★ {m.averageRating}/10</span>}
+              <div key={m._id} style={{ position: 'relative' }}>
+                <Link to={`/movies/${m._id}`} className="recommended-card">
+                  <Poster movie={m} />
+                  <div className="recommended-card-body">
+                    <h3>{m.title}</h3>
+                    <p className="muted small">
+                      {m.genre} · {m.language}
+                    </p>
+                    {m.ratingCount > 0 && <span className="movie-card-rating">★ {m.averageRating}/10</span>}
+                  </div>
+                </Link>
+                <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
+                  <WishlistButton movieId={m._id} />
                 </div>
-              </Link>
+              </div>
             ))}
           </div>
         </div>
@@ -342,21 +348,26 @@ export default function Movies() {
       )}
       <div className="movie-grid">
         {movies.map((m) => (
-          <Link key={m._id} to={`/movies/${m._id}`} className="movie-card">
-            <Poster movie={m} />
-            <div className="movie-card-body">
-              <h3>{m.title}</h3>
-              <p className="muted">
-                {m.genre} · {m.language}
-              </p>
-              <div className="movie-card-meta">
-                <span className="muted small">{m.duration} min</span>
-                {m.ratingCount > 0 && (
-                  <span className="movie-card-rating">★ {m.averageRating}/10</span>
-                )}
+          <div key={m._id} style={{ position: 'relative' }}>
+            <Link to={`/movies/${m._id}`} className="movie-card">
+              <Poster movie={m} />
+              <div className="movie-card-body">
+                <h3>{m.title}</h3>
+                <p className="muted">
+                  {m.genre} · {m.language}
+                </p>
+                <div className="movie-card-meta">
+                  <span className="muted small">{m.duration} min</span>
+                  {m.ratingCount > 0 && (
+                    <span className="movie-card-rating">★ {m.averageRating}/10</span>
+                  )}
+                </div>
               </div>
+            </Link>
+            <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
+              <WishlistButton movieId={m._id} />
             </div>
-          </Link>
+          </div>
         ))}
       </div>
 

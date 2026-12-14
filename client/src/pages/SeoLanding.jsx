@@ -1,25 +1,32 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { Helmet } from 'react-helmet';
+import { Helmet } from 'react-helmet-async';
 
 export default function SeoLanding() {
-  const { type, value } = useParams(); // type: 'movies-in', 'genre', 'format', 'language'
+  const { city } = useParams(); // city parameter from /movies-in/:city
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const endpoint = `/api/seo/${type}/${value}`;
+    if (!city) return;
+    
+    // Fetch movies available in the city
+    const endpoint = `/api/seo/movies-in/${city}`;
     fetch(endpoint)
       .then((r) => r.json())
       .then((data) => setData(data))
       .finally(() => setLoading(false))
       .catch(console.error);
-  }, [type, value]);
+  }, [city]);
 
   if (loading) return <div style={{ textAlign: 'center', padding: '40px' }}>⏳ Loading...</div>;
-  if (!data) return <div style={{ textAlign: 'center', padding: '40px' }}>No data found.</div>;
+  if (!data || !data.movies) return <div style={{ textAlign: 'center', padding: '40px' }}>No movies found in {city}.</div>;
 
-  const seo = data.seo || {};
+  const seo = data.seo || { 
+    title: `Movies in ${city} - Book Tickets Online | CineBook`,
+    description: `Book movie tickets online in ${city}. Find the latest movies, showtimes, and theatres. Easy online booking with CineBook.`,
+    keywords: ['movies', city, 'booking', 'tickets', 'theatre']
+  };
 
   return (
     <>

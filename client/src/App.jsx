@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { HelmetProvider } from 'react-helmet-async';
 import Navbar from './components/Navbar';
 import { RequireAuth, RequireAdmin } from './components/RouteGuards';
 import Login from './pages/Login';
@@ -14,6 +15,7 @@ import SeatSelection from './pages/SeatSelection';
 import PaymentPage from './pages/PaymentPage';
 import TicketPage from './pages/TicketPage';
 import MyBookings from './pages/MyBookings';
+import SeoLanding from './pages/SeoLanding';
 import AdminMovies from './pages/admin/AdminMovies';
 import AdminShows from './pages/admin/AdminShows';
 import AdminTheatres from './pages/admin/AdminTheatres';
@@ -24,118 +26,121 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 
 export default function App() {
   return (
-    <>
-      <Navbar />
-      <main className="container">
-        <Routes>
-          <Route path="/" element={<Movies />} />
-          <Route path="/movies/:id" element={<MovieDetail />} />
-          <Route path="/theatres" element={<TheatresPage />} />
-          <Route path="/blogs" element={<Blogs />} />
-          <Route path="/blogs/:slug" element={<BlogDetail />} />
-          <Route path="/keyword/:keyword" element={<KeywordPage />} />
-          <Route path="/profile/:id" element={<Profile />} />
-          <Route
-            path="/profile"
-            element={
-              <RequireAuth>
-                <Profile />
-              </RequireAuth>
-            }
-          />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route
-            path="/shows/:id/book"
-            element={
-              <RequireAuth>
-                <SeatSelection />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/bookings/:id/pay"
-            element={
-              <RequireAuth>
-                <PaymentPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/bookings/:id/ticket"
-            element={
-              <RequireAuth>
-                <TicketPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/my-bookings"
-            element={
-              <RequireAuth>
-                <MyBookings />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/admin/movies"
-            element={
-              <RequireAdmin>
-                <AdminMovies />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/admin/shows"
-            element={
-              <RequireAdmin>
-                <AdminShows />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/admin/theatres"
-            element={
-              <RequireAdmin>
-                <AdminTheatres />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/admin/bookings"
-            element={
-              <RequireAdmin>
-                <AdminBookings />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/admin/blogs"
-            element={
-              <RequireAdmin>
-                <AdminBlogs />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/admin/users"
-            element={
-              <RequireAdmin>
-                <AdminUsers />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <RequireAdmin>
-                <AdminDashboard />
-              </RequireAdmin>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-    </>
+    <HelmetProvider>
+      <>
+        <Navbar />
+        <main className="container">
+          <Routes>
+            <Route path="/" element={<Movies />} />
+            <Route path="/movies/:id" element={<MovieDetail />} />
+            <Route path="/theatres" element={<TheatresPage />} />
+            <Route path="/movies-in/:city" element={<SeoLanding />} />
+            <Route path="/keyword/:keyword" element={<KeywordPage />} />
+            <Route path="/blogs" element={<Blogs />} />
+            <Route path="/blogs/:slug" element={<BlogDetail />} />
+            <Route path="/profile/:id" element={<Profile />} />
+            <Route
+              path="/profile"
+              element={
+                <RequireAuth>
+                  <Profile />
+                </RequireAuth>
+              }
+            />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route
+              path="/shows/:id/book"
+              element={
+                <RequireAuth>
+                  <SeatSelection />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/bookings/:id/pay"
+              element={
+                <RequireAuth>
+                  <PaymentPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/bookings/:id/ticket"
+              element={
+                <RequireAuth>
+                  <TicketPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/my-bookings"
+              element={
+                <RequireAuth>
+                  <MyBookings />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/admin/movies"
+              element={
+                <RequireAdmin>
+                  <AdminMovies />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/shows"
+              element={
+                <RequireAdmin>
+                  <AdminShows />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/theatres"
+              element={
+                <RequireAdmin>
+                  <AdminTheatres />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/bookings"
+              element={
+                <RequireAdmin>
+                  <AdminBookings />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/blogs"
+              element={
+                <RequireAdmin>
+                  <AdminBlogs />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/users"
+              element={
+                <RequireAdmin>
+                  <AdminUsers />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <RequireAdmin>
+                  <AdminDashboard />
+                </RequireAdmin>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </>
+    </HelmetProvider>
   );
 }

@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
+import MovieReviews from '../components/MovieReviews';
 import { Poster } from './Movies';
 import { formatTime } from '../format';
 
@@ -224,6 +225,8 @@ export default function MovieDetail() {
           </div>
         </>
       )}
+
+      <MovieReviews movieId={id} />
     </section>
   );
 }
