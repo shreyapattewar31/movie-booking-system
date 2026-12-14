@@ -27,6 +27,9 @@ import locationRoutes from './routes/locations.js';
 import blogRoutes from './routes/blogs.js';
 import paymentRoutes from './routes/payments.js';
 import seoRoutes from './routes/seo.js';
+import reviewRoutes from './routes/reviews.js';
+import wishlistRoutes from './routes/wishlist.js';
+import couponRoutes from './routes/coupons.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import { emailTransportLabel } from './utils/mailer.js';
 
@@ -59,6 +62,9 @@ app.use('/api/locations', locationRoutes);
 app.use('/api/blogs', blogRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/seo', seoRoutes);
+app.use('/api/reviews', reviewRoutes);
+app.use('/api/wishlist', wishlistRoutes);
+app.use('/api/coupons', couponRoutes);
 app.use('/api/seo', seoRoutes);
 
 app.use(notFound);
