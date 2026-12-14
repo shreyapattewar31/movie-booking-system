@@ -1,113 +1,154 @@
 import { Router } from 'express';
 import Blog from '../models/Blog.js';
-import { protect, adminOnly, optionalProtect } from '../middleware/auth.js';
+import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
-import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 const router = Router();
 
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-// GET /api/blogs — public list of published posts (?tag=keyword&q=search&all=1 for admins)
+// GET /api/blogs — public: list all published blogs with pagination & filters
 router.get(
   '/',
-  optionalProtect,
   asyncHandler(async (req, res) => {
-    const { tag, q, all } = req.query;
-    const isAdmin = req.user?.role === 'admin';
-    const filter = all === 'true' && isAdmin ? {} : { isPublished: true };
-    if (tag && String(tag).trim()) filter.tags = String(tag).trim().toLowerCase();
-    if (q && String(q).trim()) {
-      const rx = new RegExp(escapeRegex(String(q).trim()), 'i');
-      filter.$or = [{ title: rx }, { excerpt: rx }, { tags: rx }];
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Number(req.query.limit) || 10);
+    const category = req.query.category ? String(req.query.category).trim() : null;
+    const search = req.query.search ? String(req.query.search).trim() : null;
+
+    const filter = { published: true };
+    if (category) filter.category = category;
+    if (search) {
+      filter.$or = [
+        { title: { $regex: search, $options: 'i' } },
+        { excerpt: { $regex: search, $options: 'i' } },
+        { tags: { $in: [new RegExp(search, 'i')] } },
+      ];
     }
-    const paging = parsePagination(req.query, 9);
-    const [total, blogs] = await Promise.all([
+
+    const [blogs, total] = await Promise.all([
+      Blog.find(filter)
+        .sort({ featured: -1, createdAt: -1 })
+        .limit(limit)
+        .skip((page - 1) * limit)
+        .select('-content'), // Exclude full content in list
       Blog.countDocuments(filter),
-      paging
-        ? Blog.find(filter).sort({ publishedAt: -1 }).skip(paging.skip).limit(paging.limit)
-        : Blog.find(filter).sort({ publishedAt: -1 }),
     ]);
+
     res.json({
-      blogs: blogs.map((b) => ({
-        id: b._id,
-        title: b.title,
-        slug: b.slug,
-        excerpt: b.excerpt,
-        coverImage: b.coverImage,
-        tags: b.tags,
-        authorName: b.authorName,
-        isPublished: b.isPublished,
-        publishedAt: b.publishedAt,
-      })),
-      pagination: paging
-        ? buildPaginationMeta(paging.page, paging.limit, total)
-        : buildPaginationMeta(1, Math.max(1, blogs.length), blogs.length),
+      blogs,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+      },
     });
   })
 );
 
-// GET /api/blogs/:slug — public single post (drafts visible only to admins)
+// GET /api/blogs/:slug — public: get single blog by slug
 router.get(
   '/:slug',
   asyncHandler(async (req, res) => {
-    const blog = await Blog.findOne({ slug: String(req.params.slug).toLowerCase() });
-    if (!blog) return res.status(404).json({ message: 'Blog post not found.' });
+    const blog = await Blog.findOne({ slug: req.params.slug, published: true })
+      .populate('relatedMovies', 'title poster rating');
+
+    if (!blog) {
+      return res.status(404).json({ message: 'Blog not found.' });
+    }
+
+    // Increment view count
+    blog.viewCount = (blog.viewCount || 0) + 1;
+    await blog.save();
+
     res.json({ blog });
   })
 );
 
-// Admin write routes
+// POST /api/blogs — admin: create new blog
 router.post(
   '/',
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, excerpt, content, coverImage, tags, authorName, isPublished } = req.body;
-    if (!title || !content) return res.status(400).json({ message: 'Title and content are required.' });
+    const { title, category, author, excerpt, content, coverImage, tags, featured, published, relatedMovies } = req.body;
+
+    if (!title || !excerpt || !content) {
+      return res.status(400).json({ message: 'Title, excerpt, and content are required.' });
+    }
+
     const blog = await Blog.create({
       title,
+      category: category || 'Reviews',
+      author: author || { name: 'CineBook Team' },
       excerpt,
       content,
       coverImage,
-      tags: Array.isArray(tags) ? tags : String(tags ?? '').split(','),
-      authorName,
-      isPublished: isPublished !== false,
+      tags: Array.isArray(tags) ? tags : [],
+      featured: Boolean(featured),
+      published: Boolean(published),
+      relatedMovies: Array.isArray(relatedMovies) ? relatedMovies : [],
     });
+
     res.status(201).json({ blog });
   })
 );
 
+// PUT /api/blogs/:id — admin: update blog
 router.put(
   '/:id',
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, excerpt, content, coverImage, tags, authorName, isPublished, slug } = req.body;
-    const blog = await Blog.findById(req.params.id);
-    if (!blog) return res.status(404).json({ message: 'Blog post not found.' });
-    if (title !== undefined) blog.title = title;
-    if (slug !== undefined) blog.slug = slug;
-    if (excerpt !== undefined) blog.excerpt = excerpt;
-    if (content !== undefined) blog.content = content;
-    if (coverImage !== undefined) blog.coverImage = coverImage;
-    if (tags !== undefined) blog.tags = Array.isArray(tags) ? tags : String(tags).split(',');
-    if (authorName !== undefined) blog.authorName = authorName;
-    if (isPublished !== undefined) blog.isPublished = Boolean(isPublished);
-    await blog.save();
+    const { title, slug, category, author, excerpt, content, coverImage, tags, featured, published, relatedMovies } = req.body;
+
+    const blog = await Blog.findByIdAndUpdate(
+      req.params.id,
+      {
+        ...(title && { title }),
+        ...(slug && { slug }),
+        ...(category && { category }),
+        ...(author && { author }),
+        ...(excerpt && { excerpt }),
+        ...(content && { content }),
+        ...(coverImage && { coverImage }),
+        ...(tags && { tags }),
+        ...(featured !== undefined && { featured }),
+        ...(published !== undefined && { published }),
+        ...(relatedMovies && { relatedMovies }),
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!blog) {
+      return res.status(404).json({ message: 'Blog not found.' });
+    }
+
     res.json({ blog });
   })
 );
 
+// DELETE /api/blogs/:id — admin: delete blog
 router.delete(
   '/:id',
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const blog = await Blog.findById(req.params.id);
-    if (!blog) return res.status(404).json({ message: 'Blog post not found.' });
-    await blog.deleteOne();
+    const blog = await Blog.findByIdAndDelete(req.params.id);
+
+    if (!blog) {
+      return res.status(404).json({ message: 'Blog not found.' });
+    }
+
     res.json({ message: 'Blog deleted.' });
+  })
+);
+
+// GET /api/blogs/search/categories — public: list all categories
+router.get(
+  '/search/categories',
+  asyncHandler(async (req, res) => {
+    const categories = await Blog.distinct('category', { published: true });
+    res.json({ categories });
   })
 );
 

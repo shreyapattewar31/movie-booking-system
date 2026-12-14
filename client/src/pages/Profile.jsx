@@ -1,134 +1,295 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import api, { apiError } from '../api';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { ErrorMsg, Loader } from '../components/Feedback';
-import LocationFields from '../components/LocationFields';
+import { useNavigate } from 'react-router-dom';
 
-const initialsOf = (name) =>
-  String(name || '?')
-    .split(/\s+/)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-
-const Stat = ({ label, value }) => (
-  <div className="profile-stat">
-    <strong>{value}</strong>
-    <span>{label}</span>
-  </div>
-);
-
-function PublicProfile({ userId }) {
-  const [profile, setProfile] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+export default function Profile() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState('upcoming'); // upcoming, past, preferences, account
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState(user || {});
 
   useEffect(() => {
-    setLoading(true);
-    api
-      .get(`/users/profile/${userId}`)
-      .then(({ data }) => setProfile(data.profile))
-      .catch((err) => setError(apiError(err)))
-      .finally(() => setLoading(false));
-  }, [userId]);
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+  }, [user, navigate]);
 
-  if (loading) return <Loader />;
-  if (error) return <ErrorMsg message={error} />;
-  if (!profile) return null;
+  useEffect(() => {
+    if (activeTab === 'upcoming' || activeTab === 'past') {
+      loadBookings();
+    }
+  }, [activeTab]);
 
-  return (
-    <div className="auth-card auth-card-wide profile-card">
-      <div className="profile-head">
-        <div className="avatar">{initialsOf(profile.name)}</div>
-        <div>
-          <h2>{profile.name}</h2>
-          <p className="muted">
-            {[profile.city, profile.state].filter(Boolean).join(', ') || 'Location not set'} · Member
-            since {new Date(profile.memberSince).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
-          </p>
-        </div>
-      </div>
-      <div className="profile-stats">
-        <Stat label="Tickets booked" value={profile.confirmedBookings} />
-        <Stat label="Movies rated" value={profile.ratingsGiven} />
-      </div>
-    </div>
-  );
-}
-
-function OwnProfile() {
-  const { user, updateLocalUser } = useAuth();
-  const [form, setForm] = useState({
-    name: user.name || '',
-    mobile: user.mobile || '',
-    state: user.state || '',
-    city: user.city || '',
-    pincode: user.pincode || '',
-  });
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  const setField = (patch) => setForm((f) => ({ ...f, ...patch }));
-
-  const save = async (ev) => {
-    ev.preventDefault();
-    setError('');
-    setSaved(false);
+  const loadBookings = async () => {
     setLoading(true);
     try {
-      const { data } = await api.patch('/users/me', form);
-      updateLocalUser(data.user);
-      setSaved(true);
+      const res = await fetch(`/api/bookings?status=${activeTab === 'upcoming' ? 'confirmed' : 'past'}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBookings(data.bookings || []);
+      }
     } catch (err) {
-      setError(apiError(err));
+      console.error('Failed to load bookings:', err);
     } finally {
       setLoading(false);
     }
   };
 
+  const downloadTicket = (bookingId) => {
+    // Trigger PDF download
+    window.location.href = `/api/bookings/${bookingId}/ticket/pdf`;
+  };
+
+  if (!user) return null;
+
   return (
-    <div className="auth-card auth-card-wide profile-card">
-      <div className="profile-head">
-        <div className="avatar">{initialsOf(user.name)}</div>
-        <div>
-          <h2>{user.name}</h2>
-          <p className="muted">{user.email}</p>
-        </div>
+    <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '40px 20px' }}>
+      <h1 style={{ marginBottom: '30px' }}>👤 My Profile</h1>
+
+      {/* Tab Navigation */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '10px',
+          marginBottom: '30px',
+          borderBottom: '2px solid #eee',
+        }}
+      >
+        {['upcoming', 'past', 'preferences', 'account'].map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            style={{
+              padding: '12px 20px',
+              backgroundColor: activeTab === tab ? '#E50914' : 'transparent',
+              color: activeTab === tab ? 'white' : '#333',
+              border: 'none',
+              borderBottom: activeTab === tab ? 'none' : '2px solid transparent',
+              cursor: 'pointer',
+              fontWeight: activeTab === tab ? 'bold' : 'normal',
+              fontSize: '14px',
+              textTransform: 'capitalize',
+            }}
+          >
+            {tab === 'upcoming' && '📅 Upcoming'}
+            {tab === 'past' && '🎬 Past'}
+            {tab === 'preferences' && '⚙️ Preferences'}
+            {tab === 'account' && '👤 Account'}
+          </button>
+        ))}
       </div>
-      {error && <ErrorMsg message={error} />}
-      {saved && <p className="success-msg">Profile updated.</p>}
-      <form onSubmit={save} noValidate>
-        <label>
-          Full name
-          <input type="text" value={form.name} onChange={(e) => setField({ name: e.target.value })} maxLength={60} />
-        </label>
-        <label>
-          Mobile number
-          <input
-            type="tel"
-            value={form.mobile}
-            onChange={(e) => setField({ mobile: e.target.value.replace(/[^\d+]/g, '').slice(0, 13) })}
-            placeholder="98XXXXXXXX"
-          />
-        </label>
-        <LocationFields value={form} onChange={setField} />
-        <button className="btn btn-block" disabled={loading}>
-          {loading ? 'Saving…' : 'Save profile'}
-        </button>
-      </form>
-      <p className="muted">
-        Public view of your profile: <Link to={`/profile/${user.id}`}>/profile/{user.id}</Link>
-      </p>
+
+      {/* Upcoming Bookings Tab */}
+      {activeTab === 'upcoming' && (
+        <div>
+          <h2 style={{ marginBottom: '20px' }}>Upcoming Bookings</h2>
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: '20px' }}>⏳ Loading...</div>
+          ) : bookings.length === 0 ? (
+            <div style={{ padding: '20px', backgroundColor: '#f5f5f5', borderRadius: '8px', textAlign: 'center' }}>
+              No upcoming bookings. <a href="/movies" style={{ color: '#E50914' }}>Book now!</a>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: '15px' }}>
+              {bookings.map((booking) => (
+                <div
+                  key={booking._id}
+                  style={{
+                    padding: '20px',
+                    backgroundColor: 'white',
+                    border: '1px solid #ddd',
+                    borderRadius: '8px',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '20px',
+                  }}
+                >
+                  <div>
+                    <h3 style={{ margin: '0 0 10px 0' }}>{booking.movieTitle}</h3>
+                    <p style={{ margin: '5px 0', color: '#666' }}>📅 {booking.showDate} at {booking.showTime}</p>
+                    <p style={{ margin: '5px 0', color: '#666' }}>🏟️ {booking.theatreName}</p>
+                    <p style={{ margin: '5px 0', color: '#666' }}>💺 Seats: {booking.seats.join(', ')}</p>
+                    <p style={{ margin: '5px 0', fontWeight: 'bold', color: '#E50914' }}>
+                      Total: ₹{booking.totalAmount}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '10px' }}>
+                    <button
+                      onClick={() => downloadTicket(booking._id)}
+                      style={{
+                        padding: '10px',
+                        backgroundColor: '#E50914',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        fontWeight: 'bold',
+                      }}
+                    >
+                      📄 Download Ticket
+                    </button>
+                    <button
+                      style={{
+                        padding: '10px',
+                        backgroundColor: '#f5f5f5',
+                        color: '#333',
+                        border: '1px solid #ddd',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🗺️ Get Directions
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Past Bookings Tab */}
+      {activeTab === 'past' && (
+        <div>
+          <h2 style={{ marginBottom: '20px' }}>Past Bookings</h2>
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: '20px' }}>⏳ Loading...</div>
+          ) : bookings.length === 0 ? (
+            <div style={{ padding: '20px', backgroundColor: '#f5f5f5', borderRadius: '8px', textAlign: 'center' }}>
+              No past bookings.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: '15px' }}>
+              {bookings.map((booking) => (
+                <div
+                  key={booking._id}
+                  style={{
+                    padding: '20px',
+                    backgroundColor: '#f9f9f9',
+                    border: '1px solid #eee',
+                    borderRadius: '8px',
+                  }}
+                >
+                  <h3 style={{ margin: '0 0 10px 0' }}>{booking.movieTitle}</h3>
+                  <p style={{ margin: '5px 0', color: '#666' }}>📅 {booking.showDate}</p>
+                  <p style={{ margin: '5px 0', color: '#666' }}>🏟️ {booking.theatreName}</p>
+                  <p style={{ margin: '5px 0', fontWeight: 'bold' }}>💺 Seats: {booking.seats.join(', ')}</p>
+                  <button
+                    onClick={() => downloadTicket(booking._id)}
+                    style={{
+                      marginTop: '10px',
+                      padding: '8px 16px',
+                      backgroundColor: '#E50914',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '4px',
+                      cursor: 'pointer',
+                      fontSize: '14px',
+                    }}
+                  >
+                    📄 Download Ticket
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Preferences Tab */}
+      {activeTab === 'preferences' && (
+        <div>
+          <h2 style={{ marginBottom: '20px' }}>Preferences & Locations</h2>
+          <div style={{ display: 'grid', gap: '20px' }}>
+            <div style={{ padding: '20px', backgroundColor: 'white', border: '1px solid #ddd', borderRadius: '8px' }}>
+              <h3>Your Location</h3>
+              <div style={{ marginTop: '15px' }}>
+                <p>
+                  <strong>State:</strong> {profile.state || 'Not set'}
+                </p>
+                <p>
+                  <strong>City:</strong> {profile.city || 'Not set'}
+                </p>
+                <p>
+                  <strong>PIN Code:</strong> {profile.pincode || 'Not set'}
+                </p>
+              </div>
+              <button
+                style={{
+                  marginTop: '15px',
+                  padding: '10px 20px',
+                  backgroundColor: '#E50914',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                }}
+              >
+                ✏️ Edit Location
+              </button>
+            </div>
+
+            <div style={{ padding: '20px', backgroundColor: 'white', border: '1px solid #ddd', borderRadius: '8px' }}>
+              <h3>Notification Preferences</h3>
+              <div style={{ marginTop: '15px', display: 'grid', gap: '10px' }}>
+                <label style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                  <input type="checkbox" defaultChecked /> Email notifications for new movies
+                </label>
+                <label style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                  <input type="checkbox" defaultChecked /> SMS reminders before shows
+                </label>
+                <label style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                  <input type="checkbox" defaultChecked /> Promotional offers
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Account Tab */}
+      {activeTab === 'account' && (
+        <div>
+          <h2 style={{ marginBottom: '20px' }}>Account Information</h2>
+          <div style={{ padding: '20px', backgroundColor: 'white', border: '1px solid #ddd', borderRadius: '8px' }}>
+            <div style={{ marginBottom: '15px' }}>
+              <strong>Name:</strong> {user.name}
+            </div>
+            <div style={{ marginBottom: '15px' }}>
+              <strong>Email:</strong> {user.email}
+            </div>
+            <div style={{ marginBottom: '15px' }}>
+              <strong>Mobile:</strong> {user.mobile}
+            </div>
+            <div style={{ marginBottom: '15px' }}>
+              <strong>Member Since:</strong>{' '}
+              {new Date(user.createdAt).toLocaleDateString('en-IN', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </div>
+            <button
+              style={{
+                marginTop: '20px',
+                padding: '10px 20px',
+                backgroundColor: '#E50914',
+                color: 'white',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer',
+              }}
+            >
+              ✏️ Edit Profile
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
-}
-
-export default function Profile() {
-  const { id } = useParams();
-  const { user } = useAuth();
-  if (id && id !== user?.id) return <PublicProfile userId={id} />;
-  return <OwnProfile />;
 }

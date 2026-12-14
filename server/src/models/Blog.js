@@ -1,78 +1,107 @@
 import mongoose from 'mongoose';
 
-const slugify = (value) =>
-  String(value)
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/[\s_]+/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 80);
-
 const blogSchema = new mongoose.Schema(
   {
     title: {
       type: String,
-      required: [true, 'Title is required'],
+      required: [true, 'Blog title is required'],
       trim: true,
-      maxlength: 140,
+      maxlength: 200,
+      unique: true,
     },
     slug: {
       type: String,
+      required: true,
       unique: true,
       lowercase: true,
       trim: true,
+      match: [/^[a-z0-9-]+$/, 'Slug must contain only lowercase letters, numbers, and hyphens'],
+    },
+    category: {
+      type: String,
+      enum: ['Reviews', 'Upcoming', 'Box Office', 'Guides'],
+      default: 'Reviews',
+    },
+    author: {
+      name: { type: String, required: true, default: 'CineBook Team' },
+      email: { type: String },
     },
     excerpt: {
       type: String,
-      trim: true,
-      default: '',
+      required: [true, 'Excerpt is required'],
       maxlength: 300,
     },
     content: {
       type: String,
-      required: [true, 'Content is required'],
-      trim: true,
-      maxlength: 20000,
+      required: [true, 'Blog content is required'],
     },
     coverImage: {
-      type: String,
-      trim: true,
-      default: '',
+      url: { type: String },
+      alt: { type: String },
     },
     tags: {
       type: [String],
       default: [],
     },
-    authorName: {
-      type: String,
-      trim: true,
-      default: 'Movie Booking Team',
-      maxlength: 60,
-    },
-    isPublished: {
+    featured: {
       type: Boolean,
-      default: true,
+      default: false,
     },
-    publishedAt: {
-      type: Date,
-      default: Date.now,
+    published: {
+      type: Boolean,
+      default: false,
+    },
+    readingTime: {
+      type: Number, // in minutes
+    },
+    viewCount: {
+      type: Number,
+      default: 0,
+    },
+    relatedMovies: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: 'Movie',
+      default: [],
     },
   },
   { timestamps: true }
 );
 
-blogSchema.pre('validate', function (next) {
-  if (this.title && !this.slug) this.slug = slugify(this.title);
-  if (Array.isArray(this.tags)) {
-    this.tags = this.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 12);
+// Auto-generate reading time (rough estimate: 200 words per minute)
+blogSchema.pre('save', function (next) {
+  if (this.isModified('content')) {
+    const wordCount = this.content.split(/\s+/).length;
+    this.readingTime = Math.ceil(wordCount / 200);
   }
   next();
 });
 
-export const formatBlog = (blogDoc) => {
-  const obj = typeof blogDoc.toObject === 'function' ? blogDoc.toObject() : { ...blogDoc };
-  return obj;
-};
+// Auto-generate slug from title if not provided
+blogSchema.pre('save', async function (next) {
+  if (this.isModified('title') && !this.slug) {
+    let slug = this.title
+      .toLowerCase()
+      .trim()
+      .replace(/[^\w\s-]/g, '')
+      .replace(/[\s_]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    // Check for uniqueness
+    let counter = 0;
+    let baseSlug = slug;
+    while (await mongoose.model('Blog').findOne({ slug })) {
+      counter++;
+      slug = `${baseSlug}-${counter}`;
+    }
+    this.slug = slug;
+  }
+  next();
+});
+
+// Index for fast queries
+blogSchema.index({ slug: 1 });
+blogSchema.index({ category: 1, published: 1 });
+blogSchema.index({ tags: 1 });
+blogSchema.index({ createdAt: -1 });
 
 export default mongoose.model('Blog', blogSchema);
