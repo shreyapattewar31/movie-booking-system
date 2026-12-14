@@ -52,7 +52,7 @@ export default function Register() {
         state: form.state,
         city: form.city,
         pincode: form.pincode,
-        otpMethod, // Pass the selected method
+        otpMethod,
       });
       setSentTo(data.sentTo);
       setStep('otp');
@@ -135,8 +135,8 @@ export default function Register() {
             How would you like to receive the verification code?
           </p>
           <div style={{ display: 'grid', gap: '12px', marginBottom: '20px' }}>
-            <label style={{ 
-              padding: '15px', 
+            <label style={{
+              padding: '15px',
               border: otpMethod === 'email' ? '2px solid #E50914' : '1px solid #ddd',
               borderRadius: '6px',
               cursor: 'pointer',
@@ -156,8 +156,8 @@ export default function Register() {
               </p>
             </label>
 
-            <label style={{ 
-              padding: '15px', 
+            <label style={{
+              padding: '15px',
               border: otpMethod === 'sms' ? '2px solid #E50914' : '1px solid #ddd',
               borderRadius: '6px',
               cursor: 'pointer',
@@ -227,13 +227,15 @@ export default function Register() {
             >
               Change method
             </button>
-          </div>
-        </form>
-      )}
+            <button
+              type="button"
+              className="btn btn-link btn-sm"
+              onClick={() => {
                 setStep('details');
                 setCode('');
                 setError('');
               }}
+              disabled={loading}
             >
               Edit details
             </button>
