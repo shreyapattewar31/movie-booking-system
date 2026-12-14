@@ -59,6 +59,7 @@ app.use('/api/locations', locationRoutes);
 app.use('/api/blogs', blogRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/seo', seoRoutes);
+app.use('/api/seo', seoRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
