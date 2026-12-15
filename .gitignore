@@ -1,12 +1,31 @@
-node_modules/
-dist/
-.env
-*.log
-.DS_Store
+# Ignore gitignore itself
+.gitignore
+**/.gitignore
 
-# Ignore all markdown files except README.md
+# Documents (PDF and Word)
+*.pdf
+*.doc
+*.docx
+
+# Markdown files (ignore all except root README.md)
 *.md
 !README.md
 
-# Ignore PDF files
-*.pdf
+# Environment variables (all .env and .env.example variants)
+.env
+.env.*
+*.env
+.env.example
+*.env.example
+
+# Dependencies & Build Outputs (MERN / Vite)
+node_modules/
+dist/
+build/
+.vite/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
