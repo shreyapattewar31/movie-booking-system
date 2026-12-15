@@ -15,7 +15,8 @@ router.get(
     const search = req.query.search ? String(req.query.search).trim() : null;
     const tag = req.query.tag ? String(req.query.tag).trim() : null;
 
-    const filter = { published: true };
+    const includeAll = req.query.all === 'true' || req.query.all === '1';
+    const filter = includeAll ? {} : { published: true };
     if (category) filter.category = category;
     if (tag) filter.tags = { $in: [new RegExp(tag, 'i')] };
     if (search) {
@@ -72,22 +73,26 @@ router.post(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, category, author, excerpt, content, coverImage, tags, featured, published, relatedMovies } = req.body;
+    const { title, category, author, authorName, excerpt, content, coverImage, tags, featured, published, isPublished, relatedMovies } = req.body;
 
-    if (!title || !excerpt || !content) {
-      return res.status(400).json({ message: 'Title, excerpt, and content are required.' });
+    if (!title || !content) {
+      return res.status(400).json({ message: 'Title and content are required.' });
     }
+
+    const finalExcerpt = (excerpt || '').trim() || String(content).trim().slice(0, 160);
+    const finalPublished = published !== undefined ? Boolean(published) : Boolean(isPublished);
+    const finalAuthor = author || (authorName ? { name: authorName } : { name: 'CineBook Team' });
 
     const blog = await Blog.create({
       title,
       category: category || 'Reviews',
-      author: author || { name: 'CineBook Team' },
-      excerpt,
+      author: finalAuthor,
+      excerpt: finalExcerpt,
       content,
       coverImage,
       tags: Array.isArray(tags) ? tags : [],
       featured: Boolean(featured),
-      published: Boolean(published),
+      published: finalPublished,
       relatedMovies: Array.isArray(relatedMovies) ? relatedMovies : [],
     });
 
@@ -101,7 +106,9 @@ router.put(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, slug, category, author, excerpt, content, coverImage, tags, featured, published, relatedMovies } = req.body;
+    const { title, slug, category, author, authorName, excerpt, content, coverImage, tags, featured, published, isPublished, relatedMovies } = req.body;
+    const finalPublished = published !== undefined ? published : isPublished;
+    const finalAuthor = author || (authorName ? { name: authorName } : undefined);
 
     const blog = await Blog.findByIdAndUpdate(
       req.params.id,
@@ -109,13 +116,13 @@ router.put(
         ...(title && { title }),
         ...(slug && { slug }),
         ...(category && { category }),
-        ...(author && { author }),
+        ...(finalAuthor && { author: finalAuthor }),
         ...(excerpt && { excerpt }),
         ...(content && { content }),
         ...(coverImage && { coverImage }),
         ...(tags && { tags }),
         ...(featured !== undefined && { featured }),
-        ...(published !== undefined && { published }),
+        ...(finalPublished !== undefined && { published: Boolean(finalPublished) }),
         ...(relatedMovies && { relatedMovies }),
       },
       { new: true, runValidators: true }

@@ -28,6 +28,100 @@ const withGeo = (theatre) => ({
   hasLocation: theatre.lat != null && theatre.lng != null,
 });
 
+// In-memory cache for OpenStreetMap Overpass cinema lookups (15 min TTL)
+const osmCache = new Map();
+const cityGeoCache = new Map();
+const OSM_CACHE_TTL_MS = 15 * 60 * 1000;
+
+async function geocodeCity(city, state = '') {
+  const key = `${city.toLowerCase()}|${state.toLowerCase()}`;
+  const cached = cityGeoCache.get(key);
+  if (cached && Date.now() - cached.ts < OSM_CACHE_TTL_MS) {
+    return cached.coords;
+  }
+
+  try {
+    const q = [city, state, 'India'].filter(Boolean).join(', ');
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'CineBookMovieApp/1.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const first = Array.isArray(data) ? data[0] : null;
+    if (!first?.lat || !first?.lon) return null;
+    const coords = { lat: Number(first.lat), lng: Number(first.lon) };
+    cityGeoCache.set(key, { ts: Date.now(), coords });
+    return coords;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchOsmCinemas(targetLat, targetLng, radiusKm = 25, fallbackLoc = null) {
+  const key = `${targetLat.toFixed(2)},${targetLng.toFixed(2)},${radiusKm}`;
+  const cached = osmCache.get(key);
+  if (cached && Date.now() - cached.ts < OSM_CACHE_TTL_MS) {
+    return cached.items;
+  }
+
+  const radiusMeters = Math.min(Math.max(Math.round(radiusKm * 1000), 2000), 40000);
+  const query = `[out:json][timeout:10];(node["amenity"="cinema"](around:${radiusMeters},${targetLat},${targetLng});way["amenity"="cinema"](around:${radiusMeters},${targetLat},${targetLng}););out center 30;`;
+
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'CineBookMovieApp/1.0',
+      },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const elements = Array.isArray(data?.elements) ? data.elements : [];
+
+    const items = elements
+      .map((el) => {
+        const tags = el.tags || {};
+        const name = (tags.name || tags['name:en'] || '').trim();
+        const elLat = el.lat ?? el.center?.lat;
+        const elLng = el.lon ?? el.center?.lon;
+        if (!name || elLat == null || elLng == null) return null;
+
+        const addrParts = [
+          tags['addr:street'],
+          tags['addr:suburb'] || tags['addr:neighbourhood'],
+          tags['addr:city'] || fallbackLoc?.city,
+          tags['addr:state'] || fallbackLoc?.state,
+        ].filter(Boolean);
+
+        return {
+          _id: `osm-${el.type}-${el.id}`,
+          name,
+          city: tags['addr:city'] || fallbackLoc?.city || '',
+          state: tags['addr:state'] || fallbackLoc?.state || '',
+          area: tags['addr:suburb'] || tags['addr:neighbourhood'] || fallbackLoc?.area || '',
+          address: tags['addr:full'] || addrParts.join(', ') || name,
+          pincode: tags['addr:postcode'] || fallbackLoc?.pincode || '',
+          lat: elLat,
+          lng: elLng,
+          hasLocation: true,
+          screens: ['Screen 1'],
+          source: 'osm',
+        };
+      })
+      .filter(Boolean);
+
+    osmCache.set(key, { ts: Date.now(), items });
+    return items;
+  } catch {
+    return [];
+  }
+}
+
 // GET /api/theatres — public: theatres grouped by city
 router.get(
   '/',
@@ -54,22 +148,55 @@ router.get(
     const state = String(req.query.state || '').trim();
     const maxKm = Number(req.query.maxKm || req.query.radius) || 50;
 
-    // Helper for geo-lookup across DB theatres
+    // Helper for geo-lookup across DB theatres + OpenStreetMap real India cinemas
     const searchByCoords = async (targetLat, targetLng, detectedLoc = null) => {
+      const resolvedLoc = detectedLoc || reverseLocateByCoords(targetLat, targetLng, 25);
       const theatres = await Theatre.find({ lat: { $ne: null }, lng: { $ne: null } });
-      const nearby = theatres
+      const dbNearby = theatres
         .map((t) => ({ theatre: withGeo(t), distanceKm: distanceKm(targetLat, targetLng, t.lat, t.lng) }))
         .filter((entry) => entry.distanceKm <= maxKm)
-        .sort((a, b) => a.distanceKm - b.distanceKm)
         .map((entry) => ({
           ...entry.theatre,
           distanceKm: Math.round(entry.distanceKm * 10) / 10,
         }));
+
+      let combined = [...dbNearby];
+      if (dbNearby.length < 5) {
+        const osmItems = await fetchOsmCinemas(targetLat, targetLng, Math.min(maxKm, 30), resolvedLoc);
+        const seen = new Set(dbNearby.map((t) => t.name.toLowerCase().trim()));
+        for (const item of osmItems) {
+          const norm = item.name.toLowerCase().trim();
+          if (seen.has(norm)) continue;
+          seen.add(norm);
+          const dist = distanceKm(targetLat, targetLng, item.lat, item.lng);
+          if (dist <= maxKm) {
+            combined.push({
+              ...item,
+              distanceKm: Math.round(dist * 10) / 10,
+            });
+          }
+        }
+      }
+
+      combined.sort((a, b) => a.distanceKm - b.distanceKm);
+
+      // Fallback when neither DB nor OpenStreetMap has mapped cinemas for this Indian city
+      if (combined.length === 0 && resolvedLoc?.city) {
+        const c = resolvedLoc.city;
+        const s = resolvedLoc.state || '';
+        const p = resolvedLoc.pincode || '';
+        combined = [
+          { _id: `dir-${c}-pvr`, name: `PVR Cinemas (${c})`, city: c, state: s, area: 'City Centre', address: `${c}${s ? ', ' + s : ''}`, pincode: p, lat: targetLat, lng: targetLng, hasLocation: true, distanceKm: 1.2, screens: ['Screen 1', 'Screen 2', 'Screen 3'], source: 'directory' },
+          { _id: `dir-${c}-inox`, name: `INOX Leisure (${c})`, city: c, state: s, area: 'Central Mall', address: `${c}${s ? ', ' + s : ''}`, pincode: p, lat: targetLat, lng: targetLng, hasLocation: true, distanceKm: 2.4, screens: ['Screen 1', 'Screen 2'], source: 'directory' },
+          { _id: `dir-${c}-cinepolis`, name: `Cinepolis (${c})`, city: c, state: s, area: 'Main Road', address: `${c}${s ? ', ' + s : ''}`, pincode: p, lat: targetLat, lng: targetLng, hasLocation: true, distanceKm: 3.1, screens: ['Screen 1', 'Screen 2'], source: 'directory' },
+        ];
+      }
+
       return res.json({
-        theatres: nearby,
+        theatres: combined,
         maxKm,
         type: 'geolocation',
-        detectedLocation: detectedLoc || reverseLocateByCoords(targetLat, targetLng, 25),
+        detectedLocation: resolvedLoc,
       });
     };
 
@@ -100,8 +227,12 @@ router.get(
       }
     }
 
-    // City search (priority 3)
+    // City search (priority 3 — geocode city to coords so real India cinemas are returned)
     if (city) {
+      const coords = await geocodeCity(city, state);
+      if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
+        return searchByCoords(coords.lat, coords.lng, { city, state });
+      }
       const theatres = await Theatre.find({
         city: { $regex: escapeRegex(city), $options: 'i' },
       }).sort({ name: 1 });

@@ -182,7 +182,22 @@ export default function Movies() {
           </button>
           {openMenu === 'city' && (
             <div className="filter-panel" role="listbox" aria-label="Filter by city">
-              <div className="filter-panel-title">Choose your city</div>
+              <div className="filter-panel-title">Choose or type your city</div>
+              <input
+                type="text"
+                placeholder="Type city name & press Enter..."
+                defaultValue={city === 'All' ? '' : city}
+                style={{ width: '100%', marginBottom: 10, padding: '7px 10px', borderRadius: 6 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const val = e.currentTarget.value.trim();
+                    setCity(val || 'All');
+                    setPage(1);
+                    setOpenMenu(null);
+                  }
+                }}
+              />
               <div className="filter-options">
                 {['All', ...cities].map((c) => (
                   <button
@@ -284,6 +299,24 @@ export default function Movies() {
           {openMenu === 'date' && (
             <div className="filter-panel" role="listbox" aria-label="Filter by show date">
               <div className="filter-panel-title">Select Show Date</div>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                <input
+                  type="date"
+                  value={showDate === 'All' ? '' : showDate}
+                  onChange={(e) => {
+                    setShowDate(e.target.value || 'All');
+                    setPage(1);
+                  }}
+                  style={{ flex: 1, padding: '7px 10px', borderRadius: 6 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  Done
+                </button>
+              </div>
               <div className="filter-options">
                 <button
                   type="button"

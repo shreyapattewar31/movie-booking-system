@@ -61,7 +61,7 @@ export default function AdminBlogs() {
         coverImage: data.blog.coverImage || '',
         tags: (data.blog.tags || []).join(', '),
         authorName: data.blog.authorName || '',
-        isPublished: data.blog.isPublished !== false,
+        isPublished: (data.blog.isPublished ?? data.blog.published) !== false,
       });
     } catch (err) {
       setModalError(apiError(err));
@@ -82,7 +82,7 @@ export default function AdminBlogs() {
     };
     try {
       if (editing) {
-        await api.put(`/blogs/${editing.id}`, payload);
+        await api.put(`/blogs/${editing._id || editing.id}`, payload);
       } else {
         await api.post('/blogs', payload);
       }
@@ -99,7 +99,7 @@ export default function AdminBlogs() {
     if (!window.confirm(`Delete blog "${b.title}"?`)) return;
     setError('');
     try {
-      await api.delete(`/blogs/${b.id}`);
+      await api.delete(`/blogs/${b._id || b.id}`);
       await load();
     } catch (err) {
       setError(apiError(err));
@@ -145,8 +145,8 @@ export default function AdminBlogs() {
                 </td>
                 <td className="muted small">{(b.tags || []).map((t) => `#${t}`).join(' ') || '—'}</td>
                 <td>
-                  <span className={`badge ${b.isPublished ? 'badge-success' : 'badge-warning'}`}>
-                    {b.isPublished ? 'Published' : 'Draft'}
+                  <span className={`badge ${(b.isPublished ?? b.published) ? 'badge-success' : 'badge-warning'}`}>
+                    {(b.isPublished ?? b.published) ? 'Published' : 'Draft'}
                   </span>
                 </td>
                 <td className="muted small">

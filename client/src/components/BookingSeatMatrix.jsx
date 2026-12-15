@@ -43,7 +43,7 @@ export default function BookingSeatMatrix({
   const getSeatPrice = (seatLabel) => seatPrices[seatLabel] || 0;
   const isBooked = (seatLabel) => bookedSeats.includes(seatLabel);
   const isSelected = (seatLabel) => selectedSeats.includes(seatLabel);
-  const canSelect = !isBooked(seatLabel) && selectedSeats.length < maxSeats;
+  const canSelect = (seatLabel) => !isBooked(seatLabel) && selectedSeats.length < maxSeats;
 
   return (
     <div className="booking-seat-matrix">
@@ -65,7 +65,7 @@ export default function BookingSeatMatrix({
                   const price = getSeatPrice(label);
                   const booked = isBooked(label);
                   const selected = isSelected(label);
-                  const canSelectThis = canSelect || isSelected(label);
+                  const canSelectThis = canSelect(label) || selected;
 
                   return (
                     <button
