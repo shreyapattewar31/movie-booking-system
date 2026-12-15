@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { Loader, ErrorMsg } from '../components/Feedback';
 import { formatTime } from '../format';
+import BookingSeatMatrix from '../components/BookingSeatMatrix';
 
 const MAX_SEATS = 10;
 const DEFAULT_TIER_LABELS = {
@@ -77,6 +78,7 @@ export default function SeatSelection() {
     load();
   }, [id]);
 
+  // Keep rows calculation for compatibility with existing code that may use it
   const rows = useMemo(() => {
     const map = {};
     seatLabels.forEach((label) => {
@@ -263,44 +265,60 @@ export default function SeatSelection() {
           <h2 className="section-title step-title">
             <span className="step-num">1</span> Choose your seats
           </h2>
-          <div className="screen-bar">SCREEN</div>
 
-          <div className="seat-map">
-            {rows.map(([row, labels]) => (
-              <div key={row} className="seat-row">
-                <span className="row-label">{row}</span>
-                {labels.map((label) => {
-                  const isBooked = booked.includes(label);
-                  const isSelected = selected.includes(label);
-                  const tier = seatTiers[label] || 'silver';
-                  return (
+          <BookingSeatMatrix
+            seatLabels={seatLabels}
+            seatTiers={seatTiers}
+            seatPrices={seatPrices}
+            tierLabels={tierLabels}
+            bookedSeats={booked}
+            selectedSeats={selected}
+            onToggleSeat={toggleSeat}
+            maxSeats={MAX_SEATS}
+          />
+
+          <div className="seat-legend modern-legend">
+            <div className="legend-title">Seat Categories</div>
+            <div className="legend-items">
+              <span className="legend-item">
+                <span className="legend-box" style={{ backgroundColor: '#eab308' }} /> 
+                {tierLabels.recliner} ₹{show.pricing?.recliner}
+              </span>
+              <span className="legend-item">
+                <span className="legend-box" style={{ backgroundColor: '#d97706' }} /> 
+                {tierLabels.gold} ₹{show.pricing?.gold}
+              </span>
+              <span className="legend-item">
+                <span className="legend-box" style={{ backgroundColor: '#6b7280' }} /> 
+                {tierLabels.silver} ₹{show.pricing?.silver}
+              </span>
+              <span className="legend-item">
+                <span className="legend-box" style={{ backgroundColor: '#dc2626' }} /> 
+                Booked
+              </span>
+            </div>
+          </div>
+
+          {selected.length > 0 && (
+            <div className="selected-seats-preview">
+              <strong>Selected Seats ({selected.length}/{MAX_SEATS}):</strong>
+              <div className="seats-list">
+                {selected.sort().map(seat => (
+                  <span key={seat} className="seat-tag">
+                    {seat}
                     <button
-                      key={label}
-                      className={`seat seat-${tier} ${isBooked ? 'seat-booked' : ''} ${isSelected ? 'seat-selected' : ''}`}
-                      disabled={isBooked}
-                      onClick={() => toggleSeat(label)}
-                      title={
-                        isBooked
-                          ? `${label} — already booked`
-                          : `${label} — ${tierLabels[tier] || tier} ₹${seatPrices[label] ?? ''}`
-                      }
+                      type="button"
+                      className="seat-tag-remove"
+                      onClick={() => toggleSeat(seat)}
+                      aria-label={`Remove ${seat}`}
                     >
-                      {label.slice(1)}
+                      ✕
                     </button>
-                  );
-                })}
+                  </span>
+                ))}
               </div>
-            ))}
-          </div>
-
-          <div className="seat-legend">
-            <span><i className="seat" /> Available</span>
-            <span><i className="seat seat-selected" /> Selected</span>
-            <span><i className="seat seat-booked" /> Booked</span>
-            <span><i className="seat seat-silver" /> {tierLabels.silver} ₹{show.pricing?.silver}</span>
-            <span><i className="seat seat-gold" /> {tierLabels.gold} ₹{show.pricing?.gold}</span>
-            <span><i className="seat seat-recliner" /> {tierLabels.recliner} ₹{show.pricing?.recliner}</span>
-          </div>
+            </div>
+          )}
         </>
       )}
 
