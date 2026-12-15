@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import api, { apiError } from '../api';
+import { Loader, ErrorMsg } from '../components/Feedback';
+import { Poster } from './Movies';
 
 export default function BlogDetail() {
   const { slug } = useParams();
@@ -9,24 +12,21 @@ export default function BlogDetail() {
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/blogs/${slug}`)
-      .then((r) => {
-        if (!r.ok) throw new Error('Blog not found');
-        return r.json();
-      })
-      .then((data) => setBlog(data.blog))
-      .catch((err) => setError(err.message))
+    setError('');
+    api
+      .get(`/blogs/${slug}`)
+      .then(({ data }) => setBlog(data.blog))
+      .catch((err) => setError(apiError(err)))
       .finally(() => setLoading(false));
   }, [slug]);
 
-  if (loading) return <div style={{ textAlign: 'center', padding: '40px' }}>⏳ Loading...</div>;
-  if (error) return <div style={{ textAlign: 'center', padding: '40px', color: '#c33' }}>❌ {error}</div>;
-  if (!blog) return <div style={{ textAlign: 'center', padding: '40px' }}>Blog not found.</div>;
+  if (loading) return <Loader label="Loading article…" />;
+  if (error) return <ErrorMsg message={error} />;
+  if (!blog) return <ErrorMsg message="Blog not found." />;
 
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '40px 20px' }}>
-      {/* Header */}
-      <Link to="/blogs" style={{ color: '#E50914', textDecoration: 'none', marginBottom: '20px', display: 'block' }}>
+    <article className="blog-detail">
+      <Link to="/blogs" className="small" style={{ display: 'inline-block', marginBottom: 16 }}>
         ← Back to Blogs
       </Link>
 
@@ -34,20 +34,12 @@ export default function BlogDetail() {
         <img
           src={blog.coverImage.url}
           alt={blog.coverImage.alt || blog.title}
-          style={{
-            width: '100%',
-            height: '400px',
-            objectFit: 'cover',
-            borderRadius: '8px',
-            marginBottom: '30px',
-          }}
+          className="blog-detail-cover"
         />
       )}
 
-      <div style={{ marginBottom: '20px', display: 'flex', gap: '15px', fontSize: '14px', color: '#666' }}>
-        <span>
-          <strong>{blog.author?.name || 'CineBook'}</strong>
-        </span>
+      <div className="blog-detail-meta muted small">
+        <strong>{blog.author?.name || 'CineBook'}</strong>
         <span>
           {new Date(blog.createdAt).toLocaleDateString('en-IN', {
             year: 'numeric',
@@ -55,112 +47,40 @@ export default function BlogDetail() {
             day: 'numeric',
           })}
         </span>
-        <span>📖 {blog.readingTime || 5} min read</span>
-        <span
-          style={{
-            backgroundColor: '#E50914',
-            color: 'white',
-            padding: '2px 10px',
-            borderRadius: '12px',
-          }}
-        >
-          {blog.category}
-        </span>
+        <span>{blog.readingTime || 1} min read</span>
+        <span className="badge badge-warning">{blog.category}</span>
+        <span>{blog.viewCount || 0} views</span>
       </div>
 
-      <h1 style={{ fontSize: '32px', marginBottom: '20px', lineHeight: '1.3' }}>{blog.title}</h1>
+      <h1>{blog.title}</h1>
+      <div className="blog-detail-content">{blog.content}</div>
 
-      {/* Content */}
-      <div
-        style={{
-          lineHeight: '1.8',
-          fontSize: '16px',
-          color: '#333',
-          whiteSpace: 'pre-wrap',
-          wordWrap: 'break-word',
-        }}
-      >
-        {blog.content}
-      </div>
-
-      {/* Tags */}
-      {blog.tags && blog.tags.length > 0 && (
-        <div style={{ marginTop: '30px', paddingTop: '20px', borderTop: '1px solid #eee' }}>
-          <h4 style={{ marginBottom: '10px' }}>📌 Tags:</h4>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {blog.tags.map((tag) => (
-              <span
-                key={tag}
-                style={{
-                  backgroundColor: '#f5f5f5',
-                  padding: '6px 12px',
-                  borderRadius: '20px',
-                  fontSize: '14px',
-                }}
-              >
-                #{tag}
-              </span>
-            ))}
-          </div>
+      {blog.tags?.length > 0 && (
+        <div className="chip-row" style={{ marginTop: 24 }}>
+          {blog.tags.map((tag) => (
+            <Link key={tag} to={`/keyword/${encodeURIComponent(tag.toLowerCase())}`} className="chip chip-link">
+              #{tag}
+            </Link>
+          ))}
         </div>
       )}
 
-      {/* Related Movies */}
-      {blog.relatedMovies && blog.relatedMovies.length > 0 && (
-        <div style={{ marginTop: '40px', paddingTop: '20px', borderTop: '1px solid #eee' }}>
-          <h2 style={{ marginBottom: '20px' }}>🎬 Related Movies</h2>
-          <div style={{ display: 'grid', gap: '15px', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+      {blog.relatedMovies?.length > 0 && (
+        <div style={{ marginTop: 32 }}>
+          <h2 className="section-title">Related Movies</h2>
+          <div className="movie-grid">
             {blog.relatedMovies.map((movie) => (
-              <Link
-                key={movie._id}
-                to={`/movies/${movie.slug || movie._id}`}
-                style={{ textDecoration: 'none', color: 'inherit' }}
-              >
-                <div
-                  style={{
-                    backgroundColor: '#f5f5f5',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
-                    cursor: 'pointer',
-                    transition: 'transform 0.2s',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.05)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-                >
-                  {movie.poster && (
-                    <img
-                      src={movie.poster}
-                      alt={movie.title}
-                      style={{ width: '100%', height: '200px', objectFit: 'cover' }}
-                    />
-                  )}
-                  <div style={{ padding: '10px' }}>
-                    <h4 style={{ fontSize: '14px', fontWeight: 'bold', margin: '5px 0' }}>{movie.title}</h4>
-                    {movie.rating && (
-                      <p style={{ fontSize: '12px', color: '#E50914', margin: '5px 0' }}>⭐ {movie.rating}/10</p>
-                    )}
-                  </div>
+              <Link key={movie._id} to={`/movies/${movie._id}`} className="movie-card">
+                <Poster movie={movie} />
+                <div className="movie-card-body">
+                  <h3>{movie.title}</h3>
+                  {movie.language && <p className="muted small">{movie.language}</p>}
                 </div>
               </Link>
             ))}
           </div>
         </div>
       )}
-
-      {/* Stats */}
-      <div
-        style={{
-          marginTop: '40px',
-          padding: '20px',
-          backgroundColor: '#f5f5f5',
-          borderRadius: '8px',
-          textAlign: 'center',
-          fontSize: '14px',
-          color: '#666',
-        }}
-      >
-        👁️ {blog.viewCount || 0} views
-      </div>
-    </div>
+    </article>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { apiError } from '../api';
+import { useLocationContext } from '../context/LocationContext';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
 import WishlistButton from '../components/WishlistButton';
 import Pagination from '../components/Pagination';
@@ -60,6 +61,14 @@ const formatShowDateLabel = (d) =>
   });
 
 export default function Movies() {
+  const {
+    location,
+    locationLabel,
+    nearbyTheatres,
+    locating,
+    promptLocation,
+    setPickerOpen,
+  } = useLocationContext();
   const [movies, setMovies] = useState([]);
   const [availableDates, setAvailableDates] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -312,6 +321,62 @@ export default function Movies() {
           </button>
         )}
       </div>
+
+      {!hasFilters && (
+        <div className="nearby-banner">
+          {nearbyTheatres.length > 0 ? (
+            <>
+              <div className="nearby-banner-head">
+                <div>
+                  <strong>📍 Theatres near {locationLabel}</strong>
+                  {location.pincode && <span className="muted small"> · PIN {location.pincode}</span>}
+                </div>
+                <div className="nearby-banner-actions">
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setPickerOpen(true)}>
+                    Change location
+                  </button>
+                  <Link className="btn btn-sm" to="/theatres">
+                    All theatres →
+                  </Link>
+                </div>
+              </div>
+              <div className="nearby-strip">
+                {nearbyTheatres.slice(0, 4).map((t) => (
+                  <Link key={t._id} to="/theatres" className="nearby-pill-card">
+                    <strong>{t.name}</strong>
+                    <span className="muted small">
+                      {t.area || t.city}
+                      {t.distanceKm != null ? ` · ${t.distanceKm} km` : ''}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="nearby-banner-head">
+              <div>
+                <strong>📍 Find real theatres near you</strong>
+                <p className="muted small" style={{ margin: '2px 0 0' }}>
+                  Allow location access or select your State, City, or PIN code (e.g. Katraj, Pune · 411046).
+                </p>
+              </div>
+              <div className="nearby-banner-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={locating}
+                  onClick={() => promptLocation({ askNotification: true })}
+                >
+                  {locating ? 'Locating…' : 'Allow Location'}
+                </button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setPickerOpen(true)}>
+                  Choose City / PIN
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {!hasFilters && !loading && recommended.length > 0 && (
         <div className="recommended-section">

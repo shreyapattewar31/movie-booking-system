@@ -40,9 +40,21 @@ const app = express();
 // throwing ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
 app.set('trust proxy', 1);
 
+const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 app.use(helmet());
 app.use(cors({
-  origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  origin: (origin, cb) => {
+    if (!origin) return cb(null, true);
+    const clean = origin.replace(/\/+$/, '');
+    if (allowedOrigins.includes('*') || allowedOrigins.includes(clean)) {
+      return cb(null, true);
+    }
+    return cb(null, false);
+  },
   credentials: true,
 }));
 app.use(express.json());
@@ -65,7 +77,6 @@ app.use('/api/seo', seoRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/coupons', couponRoutes);
-app.use('/api/seo', seoRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

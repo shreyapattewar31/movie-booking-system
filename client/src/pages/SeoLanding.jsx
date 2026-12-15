@@ -1,31 +1,35 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
+import api, { apiError } from '../api';
+import { Poster } from './Movies';
+import { Loader, ErrorMsg, Empty } from '../components/Feedback';
 
 export default function SeoLanding() {
-  const { city } = useParams(); // city parameter from /movies-in/:city
+  const { city } = useParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!city) return;
-    
-    // Fetch movies available in the city
-    const endpoint = `/api/seo/movies-in/${city}`;
-    fetch(endpoint)
-      .then((r) => r.json())
-      .then((data) => setData(data))
-      .finally(() => setLoading(false))
-      .catch(console.error);
+    setLoading(true);
+    setError('');
+    api
+      .get(`/seo/movies-in/${encodeURIComponent(city)}`)
+      .then(({ data }) => setData(data))
+      .catch((err) => setError(apiError(err)))
+      .finally(() => setLoading(false));
   }, [city]);
 
-  if (loading) return <div style={{ textAlign: 'center', padding: '40px' }}>⏳ Loading...</div>;
-  if (!data || !data.movies) return <div style={{ textAlign: 'center', padding: '40px' }}>No movies found in {city}.</div>;
+  if (loading) return <Loader label={`Loading movies in ${city}…`} />;
+  if (error) return <ErrorMsg message={error} />;
+  if (!data) return null;
 
-  const seo = data.seo || { 
-    title: `Movies in ${city} - Book Tickets Online | CineBook`,
-    description: `Book movie tickets online in ${city}. Find the latest movies, showtimes, and theatres. Easy online booking with CineBook.`,
-    keywords: ['movies', city, 'booking', 'tickets', 'theatre']
+  const seo = data.seo || {
+    title: `Movies in ${city} | CineBook`,
+    description: `Book movie tickets online in ${city}.`,
+    keywords: ['movies', city, 'booking', 'tickets'],
   };
 
   return (
@@ -34,88 +38,39 @@ export default function SeoLanding() {
         <title>{seo.title}</title>
         <meta name="description" content={seo.description} />
         <meta name="keywords" content={seo.keywords?.join(', ')} />
-        <meta property="og:title" content={seo.title} />
-        <meta property="og:description" content={seo.description} />
-        <script type="application/ld+json">
-          {JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'CollectionPage',
-            name: seo.title,
-            description: seo.description,
-            itemListElement: data.movies.map((movie, idx) => ({
-              '@type': 'Movie',
-              position: idx + 1,
-              name: movie.title,
-              image: movie.poster,
-              rating: movie.rating,
-            })),
-          })}
-        </script>
       </Helmet>
 
-      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 20px' }}>
-        <h1 style={{ marginBottom: '10px' }}>{seo.title}</h1>
-        <p style={{ color: '#666', marginBottom: '30px' }}>{seo.description}</p>
-
-        <div style={{ marginBottom: '20px', color: '#999', fontSize: '14px' }}>
+      <section className="page">
+        <h1>{seo.title}</h1>
+        <p className="muted">{seo.description}</p>
+        <p className="muted small" style={{ marginBottom: 16 }}>
           Found {data.count} movie{data.count !== 1 ? 's' : ''}
-        </div>
+        </p>
 
-        {data.movies && data.movies.length > 0 ? (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-              gap: '20px',
-            }}
-          >
+        {data.movies?.length > 0 ? (
+          <div className="movie-grid">
             {data.movies.map((movie) => (
-              <div
-                key={movie._id}
-                style={{
-                  backgroundColor: '#f5f5f5',
-                  borderRadius: '8px',
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s',
-                  cursor: 'pointer',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.05)')}
-                onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-              >
-                <img
-                  src={movie.poster}
-                  alt={movie.title}
-                  style={{ width: '100%', height: '220px', objectFit: 'cover' }}
-                />
-                <div style={{ padding: '12px' }}>
-                  <h3 style={{ fontSize: '14px', fontWeight: 'bold', margin: '8px 0' }}>
-                    {movie.title}
-                  </h3>
-                  {movie.rating && (
-                    <p style={{ fontSize: '12px', color: '#E50914', margin: '4px 0' }}>
-                      ⭐ {movie.rating}/10
-                    </p>
-                  )}
-                  {movie.language && (
-                    <p style={{ fontSize: '12px', color: '#666', margin: '4px 0' }}>
-                      🎬 {movie.language}
-                    </p>
-                  )}
-                  {movie.formats && (
-                    <p style={{ fontSize: '11px', color: '#999', margin: '4px 0' }}>
-                      {movie.formats.join(', ')}
-                    </p>
-                  )}
+              <Link key={movie._id} to={`/movies/${movie._id}`} className="movie-card">
+                <Poster movie={movie} />
+                <div className="movie-card-body">
+                  <h3>{movie.title}</h3>
+                  <p className="muted">
+                    {movie.genre} · {movie.language}
+                  </p>
+                  <div className="movie-card-meta">
+                    <span className="muted small">{movie.duration} min</span>
+                    {movie.ratingCount > 0 && (
+                      <span className="movie-card-rating">★ {movie.averageRating}/10</span>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         ) : (
-          <div style={{ textAlign: 'center', padding: '40px', backgroundColor: '#f5f5f5', borderRadius: '8px' }}>
-            No movies found in this category.
-          </div>
+          <Empty message={`No movies scheduled in ${city} yet.`} />
         )}
-      </div>
+      </section>
     </>
   );
 }

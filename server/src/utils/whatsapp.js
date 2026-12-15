@@ -1,62 +1,56 @@
 /**
- * WhatsApp delivery — Meta WhatsApp Business API
+ * WhatsApp delivery — Jaldi WhatsApp API
  *
  * Set in server/.env:
- *   WHATSAPP_BUSINESS_ACCOUNT_ID — Your WhatsApp Business Account ID (from Meta/Facebook)
- *   WHATSAPP_PHONE_NUMBER_ID     — Your WhatsApp Phone Number ID (from Meta/Facebook)
- *   WHATSAPP_API_TOKEN           — Your API token with 'whatsapp_business_messaging' permission
+ *   JALDI_WHATSAPP_API_KEY    — Your Jaldi API key
+ *   JALDI_WHATSAPP_PHONE      — Your WhatsApp number (919876543210)
+ *   JALDI_WHATSAPP_API_URL    — Jaldi API endpoint (https://api.jaldi.me/api/v1/whatsapp)
  *
  * When keys are absent, every call returns { sent: false, reason: … }.
  *
- * Meta WhatsApp API endpoint: https://graph.instagram.com/v18.0/{PHONE_NUMBER_ID}/messages
+ * Jaldi WhatsApp API endpoint: https://api.jaldi.me/api/v1/whatsapp
  */
 
-const WHATSAPP_API_VERSION = 'v18.0';
-const WHATSAPP_API_BASE = 'https://graph.instagram.com';
+const JALDI_API_BASE = process.env.JALDI_WHATSAPP_API_URL || 'https://api.jaldi.me/api/v1/whatsapp';
 
 /**
- * Send a WhatsApp text message via Meta WhatsApp Business API
+ * Send a WhatsApp text message via Jaldi WhatsApp API
  * @param {string} mobile   Recipient mobile — 10-digit Indian number or full E.164 (91XXXXXXXXXX)
- * @param {string} message  Plain-text message body (max ~4096 chars)
+ * @param {string} message  Plain-text message body
  */
 export const sendWhatsApp = async (mobile, message) => {
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
-  if (!phoneNumberId) {
-    return { sent: false, reason: 'WhatsApp not configured (WHATSAPP_PHONE_NUMBER_ID missing)' };
+  const apiKey = process.env.JALDI_WHATSAPP_API_KEY?.trim();
+  if (!apiKey) {
+    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_API_KEY missing)' };
   }
 
-  const accessToken = process.env.WHATSAPP_API_TOKEN?.trim();
-  if (!accessToken) {
-    return { sent: false, reason: 'WhatsApp not configured (WHATSAPP_API_TOKEN missing)' };
+  const senderPhone = process.env.JALDI_WHATSAPP_PHONE?.trim();
+  if (!senderPhone) {
+    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_PHONE missing)' };
   }
 
-  // Normalise recipient to E.164 without '+': 919876543210
+  // Normalize recipient to E.164: 919876543210
   const digits = String(mobile).replace(/\D/g, '');
   const recipientNumber =
     digits.length === 10
       ? `91${digits}`
       : digits.length === 12 && digits.startsWith('91')
         ? digits
-        : digits;
+        : `91${digits}`;
 
   try {
-    const url = `${WHATSAPP_API_BASE}/${WHATSAPP_API_VERSION}/${phoneNumberId}/messages`;
-    
     const payload = {
-      messaging_product: 'whatsapp',
-      to: recipientNumber,
+      phone: senderPhone,
+      recipient: recipientNumber,
+      message: message,
       type: 'text',
-      text: {
-        preview_url: false,
-        body: message,
-      },
     };
 
-    const res = await fetch(url, {
+    const res = await fetch(`${JALDI_API_BASE}/messages/send`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${accessToken}`,
+        'Authorization': `Bearer ${apiKey}`,
       },
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify(payload),
@@ -65,50 +59,50 @@ export const sendWhatsApp = async (mobile, message) => {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      const errorMsg = data?.error?.message || `Meta API error ${res.status}`;
+      const errorMsg = data?.error?.message || data?.message || `API error ${res.status}`;
       return { sent: false, reason: errorMsg };
     }
 
-    if (data?.messages?.[0]?.id) {
-      return { sent: true, messageId: data.messages[0].id };
+    if (data?.success || data?.message_id || data?.id) {
+      return { sent: true, messageId: data.message_id || data.id || 'sent' };
     }
 
-    return { sent: false, reason: 'No message ID in response' };
+    return { sent: false, reason: 'Invalid response from API' };
   } catch (err) {
     return { sent: false, reason: err.message };
   }
 };
 
 /**
- * Send a WhatsApp document (PDF, image, etc.) via Meta WhatsApp Business API
+ * Send a WhatsApp document (PDF, image, etc.) via Jaldi WhatsApp API
  * @param {string} mobile     Recipient mobile — 10-digit Indian number or full E.164
  * @param {Buffer} fileBuffer File content as Buffer
  * @param {string} filename   Original filename (e.g., 'ticket.pdf')
  * @param {string} caption    Optional caption/message
  */
 export const sendWhatsAppDocument = async (mobile, fileBuffer, filename, caption = '') => {
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
-  if (!phoneNumberId) {
-    return { sent: false, reason: 'WhatsApp not configured (WHATSAPP_PHONE_NUMBER_ID missing)' };
+  const apiKey = process.env.JALDI_WHATSAPP_API_KEY?.trim();
+  if (!apiKey) {
+    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_API_KEY missing)' };
   }
 
-  const accessToken = process.env.WHATSAPP_API_TOKEN?.trim();
-  if (!accessToken) {
-    return { sent: false, reason: 'WhatsApp not configured (WHATSAPP_API_TOKEN missing)' };
+  const senderPhone = process.env.JALDI_WHATSAPP_PHONE?.trim();
+  if (!senderPhone) {
+    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_PHONE missing)' };
   }
 
-  // Normalise recipient to E.164 without '+': 919876543210
+  // Normalize recipient to E.164: 919876543210
   const digits = String(mobile).replace(/\D/g, '');
   const recipientNumber =
     digits.length === 10
       ? `91${digits}`
       : digits.length === 12 && digits.startsWith('91')
         ? digits
-        : digits;
+        : `91${digits}`;
 
   try {
-    // First, we need to upload the file to Meta's media upload API
-    const uploadUrl = `${WHATSAPP_API_BASE}/${WHATSAPP_API_VERSION}/${phoneNumberId}/media`;
+    // Jaldi supports document upload via multipart form-data
+    const formData = new FormData();
     
     // Determine MIME type from filename
     let mimeType = 'application/octet-stream';
@@ -116,66 +110,35 @@ export const sendWhatsAppDocument = async (mobile, fileBuffer, filename, caption
     else if (filename.endsWith('.png')) mimeType = 'image/png';
     else if (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) mimeType = 'image/jpeg';
 
-    // Create FormData for file upload
-    const formData = new FormData();
     const blob = new Blob([fileBuffer], { type: mimeType });
     formData.append('file', blob, filename);
-    formData.append('type', mimeType);
+    formData.append('phone', senderPhone);
+    formData.append('recipient', recipientNumber);
+    formData.append('caption', caption);
+    formData.append('type', 'document');
 
-    // Upload file
-    const uploadRes = await fetch(uploadUrl, {
+    const res = await fetch(`${JALDI_API_BASE}/documents/send`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${accessToken}`,
+        'Authorization': `Bearer ${apiKey}`,
+        // Don't set Content-Type for FormData - browser will set it with boundary
       },
-      body: formData,
       signal: AbortSignal.timeout(30000),
+      body: formData,
     });
 
-    const uploadData = await uploadRes.json().catch(() => ({}));
+    const data = await res.json().catch(() => ({}));
 
-    if (!uploadRes.ok || !uploadData?.id) {
-      const errorMsg = uploadData?.error?.message || `Upload failed: ${uploadRes.status}`;
+    if (!res.ok) {
+      const errorMsg = data?.error?.message || data?.message || `API error ${res.status}`;
       return { sent: false, reason: errorMsg };
     }
 
-    const mediaId = uploadData.id;
-
-    // Now send the document message with the media ID
-    const messageUrl = `${WHATSAPP_API_BASE}/${WHATSAPP_API_VERSION}/${phoneNumberId}/messages`;
-
-    const payload = {
-      messaging_product: 'whatsapp',
-      to: recipientNumber,
-      type: 'document',
-      document: {
-        id: mediaId,
-        caption: caption || undefined,
-      },
-    };
-
-    const messageRes = await fetch(messageUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify(payload),
-    });
-
-    const messageData = await messageRes.json().catch(() => ({}));
-
-    if (!messageRes.ok) {
-      const errorMsg = messageData?.error?.message || `Meta API error ${messageRes.status}`;
-      return { sent: false, reason: errorMsg };
+    if (data?.success || data?.message_id || data?.id) {
+      return { sent: true, messageId: data.message_id || data.id || 'sent' };
     }
 
-    if (messageData?.messages?.[0]?.id) {
-      return { sent: true, messageId: messageData.messages[0].id };
-    }
-
-    return { sent: false, reason: 'No message ID in response' };
+    return { sent: false, reason: 'Invalid response from API' };
   } catch (err) {
     return { sent: false, reason: err.message };
   }

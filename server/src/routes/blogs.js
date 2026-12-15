@@ -13,9 +13,11 @@ router.get(
     const limit = Math.min(50, Number(req.query.limit) || 10);
     const category = req.query.category ? String(req.query.category).trim() : null;
     const search = req.query.search ? String(req.query.search).trim() : null;
+    const tag = req.query.tag ? String(req.query.tag).trim() : null;
 
     const filter = { published: true };
     if (category) filter.category = category;
+    if (tag) filter.tags = { $in: [new RegExp(tag, 'i')] };
     if (search) {
       filter.$or = [
         { title: { $regex: search, $options: 'i' } },
@@ -50,7 +52,7 @@ router.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const blog = await Blog.findOne({ slug: req.params.slug, published: true })
-      .populate('relatedMovies', 'title poster rating');
+      .populate('relatedMovies', 'title posterUrl genre language ratings');
 
     if (!blog) {
       return res.status(404).json({ message: 'Blog not found.' });

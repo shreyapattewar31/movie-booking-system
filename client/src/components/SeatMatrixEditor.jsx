@@ -21,7 +21,7 @@ import api, { apiError } from '../api';
 import { ErrorMsg, Loader } from './Feedback';
 
 const TIERS = ['silver', 'gold', 'recliner'];
-const TIER_COLORS = { silver: '#3b82f6', gold: '#f59e0b', recliner: '#8b5cf6' };
+const TIER_COLORS = { silver: '#64748b', gold: '#0ea5e9', recliner: '#8b5cf6' };
 const TIER_LABELS = { silver: 'Silver', gold: 'Gold', recliner: 'Recliner' };
 const MAX_ROWS = 26;
 const MAX_SEATS_PER_ROW = 50;

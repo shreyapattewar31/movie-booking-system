@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLocationContext } from '../context/LocationContext';
 import { apiError } from '../api';
 import { ErrorMsg } from '../components/Feedback';
 
 export default function Login() {
   const { requestOtp, verifyOtp } = useAuth();
+  const { location: savedLocation, promptLocation } = useLocationContext();
   const navigate = useNavigate();
-  const location = useLocation();
+  const routerLocation = useLocation();
   const [identifier, setIdentifier] = useState('');
   const [otpMethod, setOtpMethod] = useState('email');
   const [code, setCode] = useState('');
@@ -17,7 +19,10 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
 
   const isEmail = /\S+@\S+\.\S+/.test(identifier.trim());
-  const isMobile = /^[6-9]\d{9}$/.test(identifier.replace(/\D/g, '').slice(-10));
+  const rawDigits = identifier.replace(/\D/g, '');
+  const isMobile =
+    (rawDigits.length === 10 || (rawDigits.length === 12 && rawDigits.startsWith('91'))) &&
+    /^[6-9]\d{9}$/.test(rawDigits.slice(-10));
 
   const proceedToOtpMethod = async (ev) => {
     ev?.preventDefault();
@@ -63,7 +68,10 @@ export default function Login() {
     setLoading(true);
     try {
       const user = await verifyOtp({ purpose: 'login', identifier: identifier.trim(), code: code.trim() });
-      const from = location.state?.from;
+      if (savedLocation?.status === 'idle') {
+        promptLocation({ askNotification: true });
+      }
+      const from = routerLocation.state?.from;
       navigate(from || (user.role === 'admin' ? '/admin' : '/'), { replace: true });
     } catch (err) {
       setError(apiError(err));
@@ -97,48 +105,34 @@ export default function Login() {
       )}
 
       {step === 'otpMethod' && (
-        <form onSubmit={() => sendCode(null, otpMethod)} noValidate>
+        <form onSubmit={(ev) => sendCode(ev, otpMethod)} noValidate>
           <p className="muted" style={{ marginBottom: '20px' }}>
             How would you like to receive the verification code?
           </p>
-          <div style={{ display: 'grid', gap: '12px', marginBottom: '20px' }}>
-            <label style={{ 
-              padding: '15px', 
-              border: otpMethod === 'email' ? '2px solid #E50914' : '1px solid #ddd',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              backgroundColor: otpMethod === 'email' ? '#fff5f5' : 'white',
-              transition: 'all 0.2s'
-            }}>
+          <div className="otp-method-list">
+            <label className={`otp-method-card ${otpMethod === 'email' ? 'selected' : ''}`}>
               <input
                 type="radio"
                 value="email"
                 checked={otpMethod === 'email'}
                 onChange={(e) => setOtpMethod(e.target.value)}
-                style={{ marginRight: '12px' }}
               />
-              <span style={{ fontWeight: '500' }}>📧 Email</span>
+              <span>📧 Email</span>
             </label>
 
-            <label style={{ 
-              padding: '15px', 
-              border: otpMethod === 'sms' ? '2px solid #E50914' : '1px solid #ddd',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              backgroundColor: otpMethod === 'sms' ? '#fff5f5' : 'white',
-              transition: 'all 0.2s'
-            }}>
+            <label className={`otp-method-card ${otpMethod === 'sms' ? 'selected' : ''}`}>
               <input
                 type="radio"
                 value="sms"
                 checked={otpMethod === 'sms'}
                 onChange={(e) => setOtpMethod(e.target.value)}
-                style={{ marginRight: '12px' }}
               />
-              <span style={{ fontWeight: '500' }}>📱 SMS</span>
-              <p style={{ margin: '5px 0 0 24px', fontSize: '13px', color: '#666' }}>
-                Code will be sent to +91{identifier.replace(/\D/g, '').slice(-10)}
-              </p>
+              <div>
+                <span>📱 SMS</span>
+                <p className="muted small" style={{ margin: '4px 0 0' }}>
+                  Code will be sent to +91{rawDigits.slice(-10)}
+                </p>
+              </div>
             </label>
           </div>
 

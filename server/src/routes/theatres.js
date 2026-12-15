@@ -3,10 +3,12 @@ import Theatre from '../models/Theatre.js';
 import Show from '../models/Show.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
-import { STATE_NAMES, isValidPincode } from '../data/indiaLocations.js';
+import { STATE_NAMES, isValidPincode, getPincodeInfo, reverseLocateByCoords } from '../data/indiaLocations.js';
 import { findNearbyTheatres, isValidCoordinates, findTheatresByCity, findTheatresByState } from '../utils/geolocation.js';
 
 const router = Router();
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const toRad = (deg) => (deg * Math.PI) / 180;
 
@@ -38,44 +40,83 @@ router.get(
 );
 
 // GET /api/theatres/nearby?lat=&lng=&maxKm= — geo-tagged theatres sorted by distance
-// Fallback: ?city=... or ?state=...
+// Fallback: ?pincode=... or ?city=... or ?state=...
 router.get(
   '/nearby',
   asyncHandler(async (req, res) => {
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
+    const rawLat = req.query.lat;
+    const rawLng = req.query.lng;
+    const hasCoords = rawLat !== undefined && rawLat !== '' && rawLng !== undefined && rawLng !== '';
+    const lat = hasCoords ? Number(rawLat) : NaN;
+    const lng = hasCoords ? Number(rawLng) : NaN;
+    const pincode = String(req.query.pincode || '').trim();
     const city = String(req.query.city || '').trim();
     const state = String(req.query.state || '').trim();
+    const maxKm = Number(req.query.maxKm || req.query.radius) || 50;
 
-    // Geolocation search (priority 1)
-    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-      const maxKm = Number(req.query.maxKm) || 50;
+    // Helper for geo-lookup across DB theatres
+    const searchByCoords = async (targetLat, targetLng, detectedLoc = null) => {
       const theatres = await Theatre.find({ lat: { $ne: null }, lng: { $ne: null } });
       const nearby = theatres
-        .map((t) => ({ theatre: withGeo(t), distanceKm: distanceKm(lat, lng, t.lat, t.lng) }))
+        .map((t) => ({ theatre: withGeo(t), distanceKm: distanceKm(targetLat, targetLng, t.lat, t.lng) }))
         .filter((entry) => entry.distanceKm <= maxKm)
         .sort((a, b) => a.distanceKm - b.distanceKm)
         .map((entry) => ({
           ...entry.theatre,
           distanceKm: Math.round(entry.distanceKm * 10) / 10,
         }));
-      return res.json({ theatres: nearby, maxKm, type: 'geolocation' });
+      return res.json({
+        theatres: nearby,
+        maxKm,
+        type: 'geolocation',
+        detectedLocation: detectedLoc || reverseLocateByCoords(targetLat, targetLng, 25),
+      });
+    };
+
+    // Geolocation search (priority 1)
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      return searchByCoords(lat, lng);
     }
 
-    // City search (priority 2)
+    // PIN code search (priority 2 — converts PIN to coordinates via india-pincode)
+    if (pincode) {
+      if (!isValidPincode(pincode)) {
+        return res.status(400).json({ message: 'PIN code must be 6 digits.' });
+      }
+      const info = getPincodeInfo(pincode);
+      if (info.lat != null && info.lng != null) {
+        return searchByCoords(info.lat, info.lng, {
+          pincode: info.pincode,
+          area: info.area,
+          city: info.city,
+          state: info.state,
+        });
+      }
+      if (info.city) {
+        const theatres = await Theatre.find({
+          city: { $regex: escapeRegex(info.city), $options: 'i' },
+        }).sort({ name: 1 });
+        return res.json({ theatres: theatres.map(withGeo), type: 'pincode', pincode, detectedLocation: info });
+      }
+    }
+
+    // City search (priority 3)
     if (city) {
-      const theatres = await Theatre.find({ city: { $regex: city, $options: 'i' } }).sort({ name: 1 });
+      const theatres = await Theatre.find({
+        city: { $regex: escapeRegex(city), $options: 'i' },
+      }).sort({ name: 1 });
       return res.json({ theatres: theatres.map(withGeo), type: 'city', city });
     }
 
-    // State search (priority 3)
+    // State search (priority 4)
     if (state) {
-      const theatres = await Theatre.find({ state: { $regex: state, $options: 'i' } }).sort({ city: 1, name: 1 });
+      const theatres = await Theatre.find({
+        state: { $regex: escapeRegex(state), $options: 'i' },
+      }).sort({ city: 1, name: 1 });
       return res.json({ theatres: theatres.map(withGeo), type: 'state', state });
     }
 
-    // No criteria provided
-    return res.status(400).json({ message: 'Provide lat/lng (geolocation) or city or state parameter' });
+    return res.status(400).json({ message: 'Provide lat/lng, pincode, city, or state parameter.' });
   })
 );
 

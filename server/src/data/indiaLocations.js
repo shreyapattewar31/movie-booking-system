@@ -1,11 +1,29 @@
 /**
- * Standard India location dataset with state, city, and PIN code validation
- * Uses: indian-states and india-pincode libraries for enhanced data
+ * Standard India location dataset with state, city, PIN code & coordinate lookup.
+ * Powered by `indian-states` and `india-pincode` npm libraries.
  */
 
-import { getIndiaPincode } from 'india-pincode';
+import { createRequire } from 'module';
 
-// Simplified STATES array with cities (using fallback data)
+const require = createRequire(import.meta.url);
+const indianStatesPkg = require('indian-states');
+const indiaPincodePkg = require('india-pincode');
+
+let _pincodeClient = null;
+const getPincodeClient = () => {
+  if (!_pincodeClient) {
+    _pincodeClient = indiaPincodePkg.getIndiaPincode();
+  }
+  return _pincodeClient;
+};
+
+const toTitleCase = (str) =>
+  String(str ?? '')
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .trim();
+
+// Curated city lists per state/UT for fast UI dropdowns.
 export const STATES = [
   { name: 'Andhra Pradesh', cities: ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool', 'Tirupati', 'Rajahmundry', 'Kadapa', 'Anantapur', 'Eluru'] },
   { name: 'Arunachal Pradesh', cities: ['Itanagar', 'Naharlagun', 'Pasighat', 'Tawang', 'Ziro', 'Bomdila'] },
@@ -45,11 +63,22 @@ export const STATES = [
   { name: 'Puducherry', cities: ['Puducherry', 'Karaikal', 'Mahe', 'Yanam'] },
 ];
 
-export const STATE_NAMES = STATES.map((s) => s.name);
+// Merge official state/UT names from `indian-states` with our city-mapped list.
+const libraryStates = [
+  ...(indianStatesPkg.getAllStates?.() || []),
+  ...(indianStatesPkg.getAllUT?.() || []),
+]
+  .map((s) => s.name)
+  .filter(Boolean);
 
-// PIN ranges keyed on the first three digits of the code (best-effort,
-// following the India Post circle table; ambiguous edges resolve to the
-// nearest circle and the user can adjust the state manually).
+export const STATE_NAMES = Array.from(new Set([...STATES.map((s) => s.name), ...libraryStates])).sort();
+
+const normalizeStateName = (raw) => {
+  const clean = toTitleCase(raw);
+  const hit = STATE_NAMES.find((s) => s.toLowerCase() === clean.toLowerCase());
+  return hit || clean;
+};
+
 const PIN_RANGES = [
   [110, 110, 'Delhi'],
   [121, 127, 'Haryana'],
@@ -99,26 +128,19 @@ const PIN_RANGES = [
 
 export const isValidPincode = (pin) => /^[1-9][0-9]{5}$/.test(String(pin ?? '').trim());
 
-/**
- * Get state from PIN code using the india-pincode library
- * Falls back to manual PIN ranges if library lookup fails
- */
 export const stateFromPincode = (pin) => {
   const code = String(pin ?? '').trim();
   if (!isValidPincode(code)) return null;
 
-  // Try using the library first
   try {
-    const pincodeLookup = getIndiaPincode();
-    const results = pincodeLookup.search(code);
-    if (results && results.length > 0 && results[0].state) {
-      return results[0].state;
+    const res = getPincodeClient().getPincodeSummary(code);
+    if (res?.success && res.data?.state) {
+      return normalizeStateName(res.data.state);
     }
-  } catch (err) {
-    // Library failed, fall back to manual mapping
+  } catch {
+    // Fall back to prefix ranges below.
   }
 
-  // Manual PIN range fallback
   const head = Number(code.slice(0, 3));
   const hit = PIN_RANGES.find(([min, max]) => head >= min && head <= max);
   return hit ? hit[2] : null;
@@ -130,33 +152,36 @@ export const citiesForState = (state) => {
 };
 
 /**
- * Get detailed PIN code information using the library
+ * Look up full state, district/city, area, and coordinates from a 6-digit Indian PIN code.
  */
 export const getPincodeInfo = (pin) => {
   const code = String(pin ?? '').trim();
   if (!isValidPincode(code)) {
-    return { valid: false, reason: 'Invalid PIN format' };
+    return { valid: false, reason: 'PIN code must be 6 digits.' };
   }
 
   try {
-    const pincodeLookup = getIndiaPincode();
-    const results = pincodeLookup.search(code);
-    if (results && results.length > 0) {
-      const pinData = results[0];
+    const res = getPincodeClient().getPincodeSummary(code);
+    if (res?.success && res.data) {
+      const areas = res.data.areas || [];
+      const primary = areas.find((a) => a.latitude != null && a.longitude != null) || areas[0] || {};
+      const state = normalizeStateName(res.data.state);
+      const district = toTitleCase(res.data.district);
       return {
         valid: true,
         pincode: code,
-        state: pinData.state || null,
-        district: pinData.district || null,
-        city: pinData.area || null,
-        region: pinData.officeType || null,
+        state,
+        district,
+        city: district || primary.area || null,
+        area: primary.area || null,
+        lat: primary.latitude ?? null,
+        lng: primary.longitude ?? null,
       };
     }
   } catch (err) {
     console.warn(`[getPincodeInfo] Error looking up PIN ${code}: ${err.message}`);
   }
 
-  // Fallback to manual state lookup
   const state = stateFromPincode(code);
   return {
     valid: true,
@@ -164,8 +189,37 @@ export const getPincodeInfo = (pin) => {
     state,
     district: null,
     city: null,
-    region: null,
+    area: null,
+    lat: null,
+    lng: null,
   };
+};
+
+/**
+ * Reverse-locate area, city/district, state, and PIN code from GPS coordinates
+ * using `india-pincode`'s geo-indexed post-office database.
+ */
+export const reverseLocateByCoords = (lat, lng, radiusKm = 15) => {
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return null;
+
+  try {
+    const res = getPincodeClient().findNearby(latNum, lngNum, radiusKm, 1);
+    if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+      const hit = res.data[0];
+      return {
+        pincode: hit.pincode,
+        area: hit.area,
+        city: toTitleCase(hit.district),
+        state: normalizeStateName(hit.state),
+        distanceKm: hit.distanceKm,
+      };
+    }
+  } catch {
+    // Ignore lookup failure
+  }
+  return null;
 };
 
 // Indian mobile: optional +91/0 prefix, then a 10-digit number starting 6-9.

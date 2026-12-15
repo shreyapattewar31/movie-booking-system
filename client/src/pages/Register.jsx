@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLocationContext } from '../context/LocationContext';
 import { apiError } from '../api';
 import { ErrorMsg } from '../components/Feedback';
 import LocationFields from '../components/LocationFields';
 
 export default function Register() {
   const { requestOtp, verifyOtp } = useAuth();
+  const { location: savedLocation, promptLocation } = useLocationContext();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', mobile: '', state: '', city: '', pincode: '' });
   const [otpMethod, setOtpMethod] = useState('email'); // 'email' or 'sms'
@@ -21,7 +23,11 @@ export default function Register() {
   const validate = () => {
     if (!form.name.trim()) return 'Name is required.';
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return 'Enter a valid email address.';
-    if (!/^[6-9]\d{9}$/.test(form.mobile.replace(/\D/g, '').slice(-10))) {
+    const digits = form.mobile.replace(/\D/g, '');
+    const validMobile =
+      (digits.length === 10 || (digits.length === 12 && digits.startsWith('91'))) &&
+      /^[6-9]\d{9}$/.test(digits.slice(-10));
+    if (!validMobile) {
       return 'Enter a valid 10-digit mobile number.';
     }
     if (form.pincode && !/^[1-9]\d{5}$/.test(form.pincode)) return 'PIN code must be 6 digits.';
@@ -74,6 +80,9 @@ export default function Register() {
     setLoading(true);
     try {
       await verifyOtp({ purpose: 'register', identifier: form.email.trim(), code: code.trim() });
+      if (savedLocation?.status === 'idle') {
+        promptLocation({ askNotification: true });
+      }
       navigate('/', { replace: true });
     } catch (err) {
       setError(apiError(err));
@@ -134,47 +143,35 @@ export default function Register() {
           <p className="muted" style={{ marginBottom: '20px' }}>
             How would you like to receive the verification code?
           </p>
-          <div style={{ display: 'grid', gap: '12px', marginBottom: '20px' }}>
-            <label style={{
-              padding: '15px',
-              border: otpMethod === 'email' ? '2px solid #E50914' : '1px solid #ddd',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              backgroundColor: otpMethod === 'email' ? '#fff5f5' : 'white',
-              transition: 'all 0.2s'
-            }}>
+          <div className="otp-method-list">
+            <label className={`otp-method-card ${otpMethod === 'email' ? 'selected' : ''}`}>
               <input
                 type="radio"
                 value="email"
                 checked={otpMethod === 'email'}
                 onChange={(e) => setOtpMethod(e.target.value)}
-                style={{ marginRight: '12px' }}
               />
-              <span style={{ fontWeight: '500' }}>📧 Email</span>
-              <p style={{ margin: '5px 0 0 24px', fontSize: '13px', color: '#666' }}>
-                Code will be sent to {form.email}
-              </p>
+              <div>
+                <span>📧 Email</span>
+                <p className="muted small" style={{ margin: '4px 0 0' }}>
+                  Code will be sent to {form.email}
+                </p>
+              </div>
             </label>
 
-            <label style={{
-              padding: '15px',
-              border: otpMethod === 'sms' ? '2px solid #E50914' : '1px solid #ddd',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              backgroundColor: otpMethod === 'sms' ? '#fff5f5' : 'white',
-              transition: 'all 0.2s'
-            }}>
+            <label className={`otp-method-card ${otpMethod === 'sms' ? 'selected' : ''}`}>
               <input
                 type="radio"
                 value="sms"
                 checked={otpMethod === 'sms'}
                 onChange={(e) => setOtpMethod(e.target.value)}
-                style={{ marginRight: '12px' }}
               />
-              <span style={{ fontWeight: '500' }}>📱 SMS</span>
-              <p style={{ margin: '5px 0 0 24px', fontSize: '13px', color: '#666' }}>
-                Code will be sent to +91{form.mobile.replace(/\D/g, '').slice(-10)}
-              </p>
+              <div>
+                <span>📱 SMS</span>
+                <p className="muted small" style={{ margin: '4px 0 0' }}>
+                  Code will be sent to +91{form.mobile.replace(/\D/g, '').slice(-10)}
+                </p>
+              </div>
             </label>
           </div>
 
@@ -182,14 +179,29 @@ export default function Register() {
             {loading ? 'Sending code…' : 'Send OTP'}
           </button>
 
-          <div className="auth-alt">
+          <div className="auth-alt" style={{ display: 'flex', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={() => setStep('details')}
+              onClick={() => {
+                setError('');
+                setStep('details');
+              }}
               disabled={loading}
             >
               ← Back
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setError('');
+                setSentTo(otpMethod === 'sms' ? form.mobile : form.email);
+                setStep('otp');
+              }}
+              disabled={loading}
+            >
+              Already have a code?
             </button>
           </div>
         </form>

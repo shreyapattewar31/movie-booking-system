@@ -1,25 +1,39 @@
 import { Router } from 'express';
 import Wishlist from '../models/Wishlist.js';
+import { formatMovie } from '../models/Movie.js';
 import { protect } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 
 const router = Router();
+
+const MOVIE_FIELDS = 'title genre duration language description posterUrl ratings';
+
+const formatWishlistResponse = (wishlist, userId) => {
+  const obj = typeof wishlist.toObject === 'function' ? wishlist.toObject() : { ...wishlist };
+  const items = (obj.movies || [])
+    .filter((entry) => entry.movie)
+    .map((entry) => ({
+      ...entry,
+      movie: formatMovie(entry.movie, userId),
+    }));
+  return { ...obj, movies: items };
+};
 
 // GET /api/wishlist — Get user's wishlist
 router.get(
   '/',
   protect,
   asyncHandler(async (req, res) => {
-    let wishlist = await Wishlist.findOne({ user: req.user.id }).populate(
+    let wishlist = await Wishlist.findOne({ user: req.user._id }).populate(
       'movies.movie',
-      'title poster rating language'
+      MOVIE_FIELDS
     );
 
     if (!wishlist) {
-      wishlist = await Wishlist.create({ user: req.user.id, movies: [] });
+      wishlist = await Wishlist.create({ user: req.user._id, movies: [] });
     }
 
-    res.json({ wishlist });
+    res.json({ wishlist: formatWishlistResponse(wishlist, req.user._id) });
   })
 );
 
@@ -34,24 +48,23 @@ router.post(
       return res.status(400).json({ message: 'Movie ID is required.' });
     }
 
-    let wishlist = await Wishlist.findOne({ user: req.user.id });
+    let wishlist = await Wishlist.findOne({ user: req.user._id });
 
     if (!wishlist) {
       wishlist = await Wishlist.create({
-        user: req.user.id,
+        user: req.user._id,
         movies: [{ movie: movieId }],
       });
     } else {
-      // Check if movie already in wishlist
-      const exists = wishlist.movies.some((item) => String(item.movie) === movieId);
+      const exists = wishlist.movies.some((item) => String(item.movie) === String(movieId));
       if (!exists) {
         wishlist.movies.push({ movie: movieId });
         await wishlist.save();
       }
     }
 
-    await wishlist.populate('movies.movie', 'title poster rating');
-    res.json({ wishlist });
+    await wishlist.populate('movies.movie', MOVIE_FIELDS);
+    res.json({ wishlist: formatWishlistResponse(wishlist, req.user._id) });
   })
 );
 
@@ -66,17 +79,17 @@ router.post(
       return res.status(400).json({ message: 'Movie ID is required.' });
     }
 
-    const wishlist = await Wishlist.findOne({ user: req.user.id });
+    const wishlist = await Wishlist.findOne({ user: req.user._id });
 
     if (!wishlist) {
       return res.status(404).json({ message: 'Wishlist not found.' });
     }
 
-    wishlist.movies = wishlist.movies.filter((item) => String(item.movie) !== movieId);
+    wishlist.movies = wishlist.movies.filter((item) => String(item.movie) !== String(movieId));
     await wishlist.save();
 
-    await wishlist.populate('movies.movie', 'title poster rating');
-    res.json({ wishlist });
+    await wishlist.populate('movies.movie', MOVIE_FIELDS);
+    res.json({ wishlist: formatWishlistResponse(wishlist, req.user._id) });
   })
 );
 
@@ -85,13 +98,13 @@ router.get(
   '/check/:movieId',
   protect,
   asyncHandler(async (req, res) => {
-    const wishlist = await Wishlist.findOne({ user: req.user.id });
+    const wishlist = await Wishlist.findOne({ user: req.user._id });
 
     if (!wishlist) {
       return res.json({ inWishlist: false });
     }
 
-    const inWishlist = wishlist.movies.some((item) => String(item.movie) === req.params.movieId);
+    const inWishlist = wishlist.movies.some((item) => String(item.movie) === String(req.params.movieId));
     res.json({ inWishlist });
   })
 );
@@ -102,12 +115,12 @@ router.post(
   protect,
   asyncHandler(async (req, res) => {
     const wishlist = await Wishlist.findOneAndUpdate(
-      { user: req.user.id },
+      { user: req.user._id },
       { movies: [] },
       { new: true }
     );
 
-    res.json({ wishlist });
+    res.json({ wishlist: wishlist ? formatWishlistResponse(wishlist, req.user._id) : { movies: [] } });
   })
 );
 

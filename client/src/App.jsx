@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
+import { LocationProvider } from './context/LocationContext';
 import Navbar from './components/Navbar';
 import { RequireAuth, RequireAdmin } from './components/RouteGuards';
 import Login from './pages/Login';
@@ -7,6 +8,7 @@ import Register from './pages/Register';
 import Movies from './pages/Movies';
 import MovieDetail from './pages/MovieDetail';
 import TheatresPage from './pages/TheatresPage';
+import WishlistPage from './pages/WishlistPage';
 import Blogs from './pages/Blogs';
 import BlogDetail from './pages/BlogDetail';
 import KeywordPage from './pages/KeywordPage';
@@ -27,7 +29,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 export default function App() {
   return (
     <HelmetProvider>
-      <>
+      <LocationProvider>
         <Navbar />
         <main className="container">
           <Routes>
@@ -78,6 +80,14 @@ export default function App() {
               element={
                 <RequireAuth>
                   <MyBookings />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/wishlist"
+              element={
+                <RequireAuth>
+                  <WishlistPage />
                 </RequireAuth>
               }
             />
@@ -140,7 +150,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
-      </>
+      </LocationProvider>
     </HelmetProvider>
   );
 }

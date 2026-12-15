@@ -141,7 +141,10 @@ router.get(
 router.get(
   '/keywords',
   asyncHandler(async (req, res) => {
-    const [movies, blogs] = await Promise.all([Movie.find().select('title genre language keywords'), Blog.find({ isPublished: true }).select('tags')]);
+    const [movies, blogs] = await Promise.all([
+      Movie.find().select('title genre language keywords'),
+      Blog.find({ published: true }).select('tags'),
+    ]);
     const counts = new Map();
     const bump = (raw) => {
       const key = String(raw).trim().toLowerCase();

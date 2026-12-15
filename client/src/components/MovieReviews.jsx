@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import api, { apiError } from '../api';
 import { useAuth } from '../context/AuthContext';
 
 export default function MovieReviews({ movieId }) {
   const { user } = useAuth();
   const [reviews, setReviews] = useState([]);
-  const [userReview, setUserReview] = useState(null);
   const [rating, setRating] = useState(5);
   const [title, setTitle] = useState('');
   const [comment, setComment] = useState('');
   const [spoilerAlert, setSpoilerAlert] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [avgRating, setAvgRating] = useState(0);
   const [sortBy, setSortBy] = useState('recent');
   const [page, setPage] = useState(1);
@@ -17,20 +19,18 @@ export default function MovieReviews({ movieId }) {
 
   useEffect(() => {
     loadReviews();
-  }, [page, sortBy]);
+  }, [movieId, page, sortBy]);
 
   const loadReviews = async () => {
     setLoading(true);
+    setError('');
     try {
-      const res = await fetch(`/api/reviews/${movieId}?page=${page}&sortBy=${sortBy}`);
-      if (res.ok) {
-        const data = await res.json();
-        setReviews(data.reviews || []);
-        setAvgRating(data.averageRating);
-        setPagination(data.pagination || {});
-      }
+      const { data } = await api.get(`/reviews/${movieId}`, { params: { page, sortBy } });
+      setReviews(data.reviews || []);
+      setAvgRating(data.averageRating || 0);
+      setPagination(data.pagination || {});
     } catch (err) {
-      console.error('Failed to load reviews:', err);
+      setError(apiError(err));
     } finally {
       setLoading(false);
     }
@@ -38,346 +38,189 @@ export default function MovieReviews({ movieId }) {
 
   const submitReview = async (e) => {
     e.preventDefault();
-    if (!user) {
-      alert('Please login to submit a review');
-      return;
-    }
-
+    if (!user) return;
     setLoading(true);
+    setError('');
     try {
-      const res = await fetch('/api/reviews', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify({
-          movieId,
-          rating: parseInt(rating),
-          title,
-          comment,
-          spoilerAlert,
-        }),
+      await api.post('/reviews', {
+        movieId,
+        rating: parseInt(rating, 10),
+        title,
+        comment,
+        spoilerAlert,
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setUserReview(data.review);
-        setTitle('');
-        setComment('');
-        setRating(5);
-        setSpoilerAlert(false);
-        loadReviews();
-        alert('Review submitted successfully!');
-      } else {
-        alert('Failed to submit review');
-      }
+      setTitle('');
+      setComment('');
+      setRating(5);
+      setSpoilerAlert(false);
+      await loadReviews();
     } catch (err) {
-      console.error('Error submitting review:', err);
+      setError(apiError(err));
     } finally {
       setLoading(false);
     }
   };
 
   const deleteReview = async (reviewId) => {
-    if (!confirm('Are you sure you want to delete this review?')) return;
-
+    if (!window.confirm('Are you sure you want to delete this review?')) return;
     try {
-      const res = await fetch(`/api/reviews/${reviewId}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-
-      if (res.ok) {
-        setUserReview(null);
-        loadReviews();
-        alert('Review deleted successfully');
-      }
+      await api.delete(`/reviews/${reviewId}`);
+      await loadReviews();
     } catch (err) {
-      console.error('Error deleting review:', err);
+      setError(apiError(err));
     }
   };
 
   const markHelpful = async (reviewId) => {
+    if (!user) return;
     try {
-      await fetch(`/api/reviews/${reviewId}/helpful`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-      loadReviews();
+      await api.post(`/reviews/${reviewId}/helpful`);
+      await loadReviews();
     } catch (err) {
-      console.error('Error:', err);
+      setError(apiError(err));
     }
   };
 
   return (
-    <div style={{ marginTop: '40px', maxWidth: '800px', margin: '0 auto' }}>
-      <h2 style={{ marginBottom: '20px' }}>⭐ User Reviews</h2>
+    <div className="reviews-section">
+      <h2 className="section-title">User Reviews</h2>
 
-      {/* Rating Summary */}
-      <div
-        style={{
-          backgroundColor: '#f5f5f5',
-          padding: '20px',
-          borderRadius: '8px',
-          marginBottom: '30px',
-          textAlign: 'center',
-        }}
-      >
-        <div style={{ fontSize: '36px', fontWeight: 'bold', color: '#E50914' }}>
-          {avgRating.toFixed(1)}
-        </div>
-        <div style={{ color: '#666', marginTop: '5px' }}>
-          Based on {pagination.total || 0} reviews
-        </div>
+      <div className="review-summary-card">
+        <div className="review-avg">{Number(avgRating).toFixed(1)}</div>
+        <div className="muted small">Based on {pagination.total || 0} reviews</div>
       </div>
 
-      {/* Write Review Form */}
-      {user && (
-        <div
-          style={{
-            backgroundColor: 'white',
-            border: '1px solid #ddd',
-            borderRadius: '8px',
-            padding: '20px',
-            marginBottom: '30px',
-          }}
-        >
+      {error && <div className="alert alert-error">{error}</div>}
+
+      {user ? (
+        <div className="review-form-card">
           <h3>Write a Review</h3>
           <form onSubmit={submitReview}>
-            <div style={{ marginBottom: '15px' }}>
-              <label>
-                Rating:
-                <select
-                  value={rating}
-                  onChange={(e) => setRating(e.target.value)}
-                  style={{ marginLeft: '10px', padding: '5px' }}
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => (
-                    <option key={r} value={r}>
-                      {r} - {r <= 3 ? 'Poor' : r <= 6 ? 'Average' : r <= 8 ? 'Good' : 'Excellent'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div style={{ marginBottom: '15px' }}>
+            <label>
+              Rating
+              <select value={rating} onChange={(e) => setRating(e.target.value)}>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => (
+                  <option key={r} value={r}>
+                    {r} - {r <= 3 ? 'Poor' : r <= 6 ? 'Average' : r <= 8 ? 'Good' : 'Excellent'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Title (optional)
               <input
                 type="text"
-                placeholder="Review title (optional)"
+                placeholder="Headline for your review"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={100}
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  border: '1px solid #ddd',
-                  borderRadius: '4px',
-                }}
               />
-            </div>
-
-            <div style={{ marginBottom: '15px' }}>
+            </label>
+            <label>
+              Comment (optional)
               <textarea
-                placeholder="Write your review here (optional)"
+                placeholder="Share your thoughts on the film"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 maxLength={1000}
-                rows={4}
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  border: '1px solid #ddd',
-                  borderRadius: '4px',
-                  fontFamily: 'inherit',
-                }}
+                rows={3}
               />
-            </div>
-
-            <div style={{ marginBottom: '15px' }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={spoilerAlert}
-                  onChange={(e) => setSpoilerAlert(e.target.checked)}
-                  style={{ marginRight: '8px' }}
-                />
-                ⚠️ Contains spoilers
-              </label>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                backgroundColor: '#E50914',
-                color: 'white',
-                padding: '10px 20px',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: loading ? 'not-allowed' : 'pointer',
-                fontWeight: 'bold',
-              }}
-            >
-              {loading ? 'Submitting...' : 'Submit Review'}
+            </label>
+            <label className="checkbox-inline">
+              <input
+                type="checkbox"
+                checked={spoilerAlert}
+                onChange={(e) => setSpoilerAlert(e.target.checked)}
+              />
+              <span>Contains spoilers</span>
+            </label>
+            <button type="submit" className="btn btn-sm" disabled={loading}>
+              {loading ? 'Submitting…' : 'Submit Review'}
             </button>
           </form>
         </div>
-      )}
-
-      {!user && (
-        <div
-          style={{
-            backgroundColor: '#f5f5f5',
-            padding: '15px',
-            borderRadius: '8px',
-            marginBottom: '30px',
-            textAlign: 'center',
-            color: '#666',
-          }}
-        >
-          <a href="/login" style={{ color: '#E50914', textDecoration: 'none', fontWeight: 'bold' }}>
-            Log in
-          </a>{' '}
-          to write a review
+      ) : (
+        <div className="review-login-prompt">
+          <Link to="/login">Log in</Link> to write a review.
         </div>
       )}
 
-      {/* Sort Options */}
-      <div style={{ marginBottom: '20px', display: 'flex', gap: '10px' }}>
+      <div className="tabs" style={{ marginBottom: 16 }}>
         {['recent', 'helpful', 'rating-high', 'rating-low'].map((option) => (
           <button
             key={option}
+            type="button"
+            className={sortBy === option ? 'tab active' : 'tab'}
             onClick={() => {
               setSortBy(option);
               setPage(1);
             }}
-            style={{
-              padding: '8px 12px',
-              backgroundColor: sortBy === option ? '#E50914' : '#f5f5f5',
-              color: sortBy === option ? 'white' : '#333',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '12px',
-            }}
           >
-            {option === 'recent' && '📅 Recent'}
-            {option === 'helpful' && '👍 Helpful'}
-            {option === 'rating-high' && '⭐ Highest'}
-            {option === 'rating-low' && '⭐ Lowest'}
+            {option === 'recent' && 'Recent'}
+            {option === 'helpful' && 'Helpful'}
+            {option === 'rating-high' && 'Highest'}
+            {option === 'rating-low' && 'Lowest'}
           </button>
         ))}
       </div>
 
-      {/* Reviews List */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '20px' }}>⏳ Loading reviews...</div>
+        <p className="muted">Loading reviews…</p>
       ) : reviews.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
-          No reviews yet. Be the first to review!
-        </div>
+        <p className="muted">No reviews yet. Be the first to review!</p>
       ) : (
         <>
-          <div style={{ display: 'grid', gap: '15px' }}>
+          <div className="review-list">
             {reviews.map((review) => (
-              <div
-                key={review._id}
-                style={{
-                  backgroundColor: 'white',
-                  border: '1px solid #ddd',
-                  borderRadius: '8px',
-                  padding: '15px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px', gap: '10px' }}>
-                      <span style={{ fontWeight: 'bold' }}>{review.user?.name}</span>
-                      <span style={{ color: '#E50914', fontWeight: 'bold' }}>⭐ {review.rating}/10</span>
-                      {review.verified && <span style={{ fontSize: '12px', color: '#666' }}>✓ Verified</span>}
-                    </div>
-                    {review.title && <h4 style={{ margin: '5px 0' }}>{review.title}</h4>}
-                    {review.comment && <p style={{ margin: '10px 0', color: '#666', lineHeight: '1.6' }}>{review.comment}</p>}
-                    {review.spoilerAlert && (
-                      <p style={{ color: '#f00', fontSize: '12px', margin: '8px 0' }}>⚠️ Contains spoilers</p>
-                    )}
-                    <div style={{ marginTop: '10px', fontSize: '12px', color: '#999' }}>
-                      {new Date(review.createdAt).toLocaleDateString()}
-                    </div>
+              <div key={review._id} className="review-card">
+                <div className="review-card-head">
+                  <div className="review-meta">
+                    <strong>{review.user?.name || 'User'}</strong>
+                    <span className="badge badge-warning">★ {review.rating}/10</span>
+                    {review.verified && <span className="badge badge-success">Verified</span>}
                   </div>
-                  {user && String(user.id) === String(review.user._id) && (
-                    <button
-                      onClick={() => deleteReview(review._id)}
-                      style={{
-                        padding: '5px 10px',
-                        backgroundColor: '#f5f5f5',
-                        border: '1px solid #ddd',
-                        borderRadius: '4px',
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                      }}
-                    >
+                  {user && String(user.id) === String(review.user?._id) && (
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => deleteReview(review._id)}>
                       Delete
                     </button>
                   )}
                 </div>
-
-                {/* Helpful Buttons */}
-                <div style={{ marginTop: '10px', display: 'flex', gap: '10px', fontSize: '12px' }}>
+                {review.title && <h4 style={{ margin: '6px 0' }}>{review.title}</h4>}
+                {review.comment && <p className="muted">{review.comment}</p>}
+                {review.spoilerAlert && <p className="field-error">⚠️ Contains spoilers</p>}
+                <div className="review-card-foot">
+                  <span className="muted small">{new Date(review.createdAt).toLocaleDateString()}</span>
                   <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={!user}
                     onClick={() => markHelpful(review._id)}
-                    style={{
-                      backgroundColor: 'transparent',
-                      border: '1px solid #ddd',
-                      borderRadius: '4px',
-                      padding: '4px 8px',
-                      cursor: 'pointer',
-                    }}
                   >
-                    👍 Helpful ({review.helpful})
+                    👍 Helpful ({review.helpful || 0})
                   </button>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Pagination */}
           {pagination.pages > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '20px' }}>
+            <div className="pagination">
               <button
+                type="button"
+                className="btn btn-outline btn-sm"
                 onClick={() => setPage(Math.max(1, page - 1))}
                 disabled={page === 1}
-                style={{
-                  padding: '8px 12px',
-                  backgroundColor: page === 1 ? '#ccc' : '#E50914',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '4px',
-                  cursor: page === 1 ? 'not-allowed' : 'pointer',
-                }}
               >
                 Previous
               </button>
-              <span style={{ padding: '8px 12px' }}>
+              <span className="muted small">
                 Page {page} of {pagination.pages}
               </span>
               <button
+                type="button"
+                className="btn btn-outline btn-sm"
                 onClick={() => setPage(Math.min(pagination.pages, page + 1))}
                 disabled={page === pagination.pages}
-                style={{
-                  padding: '8px 12px',
-                  backgroundColor: page === pagination.pages ? '#ccc' : '#E50914',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '4px',
-                  cursor: page === pagination.pages ? 'not-allowed' : 'pointer',
-                }}
               >
                 Next
               </button>

@@ -84,7 +84,6 @@ couponSchema.pre('save', function (next) {
 });
 
 // Index for quick queries
-couponSchema.index({ code: 1 });
 couponSchema.index({ active: 1, validFrom: 1, validUntil: 1 });
 
 export default mongoose.model('Coupon', couponSchema);

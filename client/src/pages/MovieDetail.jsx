@@ -4,6 +4,7 @@ import api, { apiError } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
 import MovieReviews from '../components/MovieReviews';
+import WishlistButton from '../components/WishlistButton';
 import { Poster } from './Movies';
 import { formatTime } from '../format';
 
@@ -88,7 +89,10 @@ export default function MovieDetail() {
       <div className="movie-detail">
         <Poster movie={movie} large />
         <div className="movie-detail-info">
-          <h1>{movie.title}</h1>
+          <div className="movie-detail-title-row">
+            <h1>{movie.title}</h1>
+            <WishlistButton movieId={movie._id} variant="full" />
+          </div>
           <p className="chips">
             <span className="chip">{movie.genre}</span>
             <span className="chip">{movie.language}</span>

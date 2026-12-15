@@ -29,6 +29,7 @@ export default function AdminAnalytics() {
   if (!stats) return null;
 
   const maxRevenue = Math.max(1, ...(stats.revenueByDay || []).map((d) => d.revenue));
+  const maxMovieRevenue = Math.max(1, ...(stats.topMovies || []).map((m) => m.revenue));
 
   return (
     <div className="analytics-wrap">
@@ -149,7 +150,7 @@ export default function AdminAnalytics() {
                     <div className="bar-track">
                       <div
                         className="bar-fill"
-                        style={{ width: `${Math.round((m.revenue / maxRevenue) * 100)}%` }}
+                        style={{ width: `${Math.round((m.revenue / maxMovieRevenue) * 100)}%` }}
                       />
                     </div>
                   </td>

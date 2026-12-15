@@ -30,7 +30,7 @@ const authLimiter = rateLimit({
 
 const OTP_TTL_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
-const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
+const OTP_RESEND_COOLDOWN_MS = process.env.NODE_ENV === 'production' ? 45 * 1000 : 5 * 1000;
 
 const signToken = (user) =>
   jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
@@ -80,7 +80,7 @@ const issueOtp = async ({ email, identifier, purpose, payload }) => {
   }
 
   const code = String(crypto.randomInt(100000, 1000000));
-  await Otp.create({
+  const otpDoc = await Otp.create({
     email,
     identifier,
     purpose,
@@ -88,7 +88,7 @@ const issueOtp = async ({ email, identifier, purpose, payload }) => {
     payload,
     expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000),
   });
-  return { code };
+  return { code, otpId: otpDoc._id };
 };
 
 // POST /api/auth/otp/request — send a one-time code to the account's email or mobile.
@@ -160,7 +160,7 @@ router.post(
       mobile = user.mobile;
     }
 
-    const { code, error, status } = await issueOtp({ email, identifier, purpose, payload });
+    const { code, otpId, error, status } = await issueOtp({ email, identifier, purpose, payload });
     if (error) return res.status(status).json({ message: error });
 
     console.log(`[OTP] ${purpose} code for ${email}: ${code}`);
@@ -207,6 +207,7 @@ router.post(
     else if (smsSent) sentToMsg += `${otpMobile.slice(-4)}` + ' (SMS)';
 
     if (!emailSent && !smsSent) {
+      if (otpId) await Otp.deleteOne({ _id: otpId }).catch(() => {});
       return res.status(500).json({
         message: 'Failed to send OTP. Please try again.',
         emailDelivered: false,
