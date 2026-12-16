@@ -61,7 +61,7 @@ const promoCodeSchema = new mongoose.Schema(
 
 promoCodeSchema.methods.isUsable = function () {
   if (!this.active) return false;
-  if (this.expiresAt.getTime() <= Date.now()) return false;
+  if (this.expiresAt && this.expiresAt.getTime() <= Date.now()) return false;
   return this.usageLimit == null || this.usedCount < this.usageLimit;
 };
 

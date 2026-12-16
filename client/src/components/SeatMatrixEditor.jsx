@@ -45,6 +45,8 @@ export default function SeatMatrixEditor({ theatreId, screenName, onClose }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saveMsg, setSaveMsg] = useState('');
+  const [gridPickerOpen, setGridPickerOpen] = useState(false);
+  const [hoverDim, setHoverDim] = useState({ r: 0, c: 0 });
 
   // ── Load existing layout ─────────────────────────────────────────────────
   const load = useCallback(async () => {
@@ -278,12 +280,73 @@ export default function SeatMatrixEditor({ theatreId, screenName, onClose }) {
         ))}
       </div>
 
-      {/* ── Add row ── */}
-      {rows.length < MAX_ROWS && (
-        <button type="button" className="btn btn-outline" onClick={addRow} style={{ marginTop: 12 }}>
-          + Add row
+      {/* ── Add row & Grid Size Picker ── */}
+      <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap', alignItems: 'center', position: 'relative' }}>
+        {rows.length < MAX_ROWS && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={addRow}>
+            + Add row
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={() => setGridPickerOpen((o) => !o)}
+        >
+          Grid Size ({rows.length} × {rows[0]?.seats?.length || 0})
         </button>
-      )}
+
+        {gridPickerOpen && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '115%',
+              left: 0,
+              zIndex: 30,
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              borderRadius: 10,
+              padding: 12,
+              boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
+            }}
+            onMouseLeave={() => setHoverDim({ r: 0, c: 0 })}
+          >
+            <div style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 8, color: '#3AAFA9' }}>
+              {hoverDim.r > 0 ? `${hoverDim.r} × ${hoverDim.c} Seats` : 'Hover & click to set Rows × Cols'}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(14, 16px)', gap: 3 }}>
+              {Array.from({ length: 10 }, (_, rIdx) =>
+                Array.from({ length: 14 }, (__, cIdx) => {
+                  const r = rIdx + 1;
+                  const c = cIdx + 1;
+                  const active = r <= hoverDim.r && c <= hoverDim.c;
+                  return (
+                    <button
+                      key={`${r}-${c}`}
+                      type="button"
+                      title={`${r} rows × ${c} cols`}
+                      onMouseEnter={() => setHoverDim({ r, c })}
+                      onClick={() => {
+                        setRows(makeDefaultRows(r, c));
+                        setSaveMsg('');
+                        setGridPickerOpen(false);
+                      }}
+                      style={{
+                        width: 16,
+                        height: 16,
+                        padding: 0,
+                        border: `1px solid ${active ? '#3AAFA9' : 'rgba(255,255,255,0.18)'}`,
+                        background: active ? 'rgba(58, 175, 169, 0.45)' : 'transparent',
+                        borderRadius: 3,
+                        cursor: 'pointer',
+                      }}
+                    />
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* ── Action bar ── */}
       <div className="sme-actions">

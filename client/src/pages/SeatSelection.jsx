@@ -4,6 +4,7 @@ import api, { apiError } from '../api';
 import { Loader, ErrorMsg } from '../components/Feedback';
 import { formatTime } from '../format';
 import BookingSeatMatrix from '../components/BookingSeatMatrix';
+import SeatViewPreviewModal from '../components/SeatViewPreviewModal';
 
 const MAX_SEATS = 10;
 const DEFAULT_TIER_LABELS = {
@@ -41,6 +42,7 @@ export default function SeatSelection() {
   const [promoError, setPromoError] = useState('');
   const [promoChecking, setPromoChecking] = useState(false);
   const [step, setStep] = useState(1);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -499,6 +501,15 @@ export default function SeatSelection() {
                   {started ? 'Booking closed' : 'Select at least 1 seat to continue'}
                 </span>
               )}
+              {step === 1 && selected.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setPreviewOpen(true)}
+                >
+                  Preview 3D View ({selected[selected.length - 1]})
+                </button>
+              )}
               <button
                 type="button"
                 className="btn"
@@ -515,6 +526,20 @@ export default function SeatSelection() {
           )}
         </div>
       </div>
+
+      {previewOpen && selected.length > 0 && (
+        <SeatViewPreviewModal
+          seatLabel={selected[selected.length - 1]}
+          tierLabel={tierLabels[seatTiers[selected[selected.length - 1]] || 'silver'] || 'Standard'}
+          price={seatPrices[selected[selected.length - 1]] || 0}
+          seatLabels={seatLabels}
+          onClose={() => setPreviewOpen(false)}
+          onProceed={() => {
+            setPreviewOpen(false);
+            goStep(2);
+          }}
+        />
+      )}
     </section>
   );
 }

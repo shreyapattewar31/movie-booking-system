@@ -10,7 +10,10 @@ router.get(
   '/',
   asyncHandler(async (req, res) => {
     const now = new Date();
-    const promos = await PromoCode.find({ active: true, expiresAt: { $gt: now } }).sort({
+    const promos = await PromoCode.find({
+      active: true,
+      $or: [{ expiresAt: { $gt: now } }, { expiresAt: null }, { expiresAt: { $exists: false } }],
+    }).sort({
       expiresAt: 1,
     });
     const usable = promos.filter((p) => p.isUsable()).map((p) => ({

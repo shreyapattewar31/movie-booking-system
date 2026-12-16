@@ -84,7 +84,12 @@ router.post(
       return res.status(400).json({ message: 'This show has already started. Booking is closed.' });
     }
 
-    const validLabels = new Set(seatLabelsFor(show.totalSeats));
+    const baseLabels = seatLabelsFor(show.totalSeats);
+    const validLabels = new Set(baseLabels);
+    const existingRows = new Set(baseLabels.map((l) => l[0]));
+    for (const r of existingRows) {
+      for (let n = 1; n <= 15; n++) validLabels.add(`${r}${n}`);
+    }
     const invalid = uniqueSeats.filter((s) => !validLabels.has(s));
     if (invalid.length) {
       return res.status(400).json({ message: `Invalid seats: ${invalid.join(', ')}` });
