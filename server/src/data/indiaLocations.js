@@ -1,12 +1,11 @@
 /**
  * Standard India location dataset with state, city, PIN code & coordinate lookup.
- * Powered by `indian-states` and `india-pincode` npm libraries.
+ * Uses hardcoded state/city list and `india-pincode` npm library.
  */
 
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const indianStatesPkg = require('indian-states');
 const indiaPincodePkg = require('india-pincode');
 
 let _pincodeClient = null;
@@ -23,7 +22,7 @@ const toTitleCase = (str) =>
     .replace(/\b\w/g, (ch) => ch.toUpperCase())
     .trim();
 
-// Curated city lists per state/UT for fast UI dropdowns.
+// Curated state/city lists for fast UI dropdowns (removed dependency on indian-states package).
 export const STATES = [
   { name: 'Andhra Pradesh', cities: ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool', 'Tirupati', 'Rajahmundry', 'Kadapa', 'Anantapur', 'Eluru'] },
   { name: 'Arunachal Pradesh', cities: ['Itanagar', 'Naharlagun', 'Pasighat', 'Tawang', 'Ziro', 'Bomdila'] },

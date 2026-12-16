@@ -18,7 +18,6 @@
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
     "india-pincode": "^2.5.9",
-    "indian-states": "^0.1.2",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.0",
     "nodemailer": "^10.6.1",
