@@ -62,15 +62,8 @@ export const STATES = [
   { name: 'Puducherry', cities: ['Puducherry', 'Karaikal', 'Mahe', 'Yanam'] },
 ];
 
-// Merge official state/UT names from `indian-states` with our city-mapped list.
-const libraryStates = [
-  ...(indianStatesPkg.getAllStates?.() || []),
-  ...(indianStatesPkg.getAllUT?.() || []),
-]
-  .map((s) => s.name)
-  .filter(Boolean);
-
-export const STATE_NAMES = Array.from(new Set([...STATES.map((s) => s.name), ...libraryStates])).sort();
+// Extract state names from the hardcoded STATES list.
+export const STATE_NAMES = STATES.map((s) => s.name).sort();
 
 const normalizeStateName = (raw) => {
   const clean = toTitleCase(raw);
