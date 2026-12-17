@@ -1,0 +1,368 @@
+/* Seat Summary Panel */
+
+.seat-summary-panel {
+  position: sticky;
+  top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+}
+
+/* Show details */
+.summary-show-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.summary-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.summary-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.summary-meta.secondary {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.meta-item {
+  display: inline;
+}
+
+.meta-separator {
+  display: inline;
+  margin: 0 2px;
+}
+
+/* Summary section */
+.summary-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.empty-state {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Seats breakdown */
+.seats-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tier-breakdown {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: var(--surface-2);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.tier-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tier-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.tier-badge.tier-silver {
+  background: rgba(107, 114, 128, 0.2);
+  color: #9ca3af;
+}
+
+.tier-badge.tier-gold {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fed7aa;
+}
+
+.tier-badge.tier-recliner {
+  background: rgba(234, 179, 8, 0.2);
+  color: #fde047;
+}
+
+.seat-count {
+  font-weight: 700;
+  color: var(--text);
+  min-width: 30px;
+}
+
+.tier-middle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.seat-labels {
+  color: var(--text);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.price-per-seat {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.tier-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.price-total {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+/* Price breakdown section */
+.price-section {
+  padding: 16px;
+  background: var(--surface-2);
+  border-radius: 8px;
+  gap: 10px;
+}
+
+.price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.price-label {
+  color: var(--muted);
+  flex: 1;
+}
+
+.price-value {
+  font-weight: 500;
+  text-align: right;
+  min-width: 70px;
+}
+
+.price-row.promo-discount .price-value {
+  color: var(--green);
+}
+
+.price-row.promo-discount .price-value.savings {
+  font-weight: 700;
+}
+
+.promo-code {
+  display: inline;
+  margin-left: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.price-row.total-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  font-weight: 700;
+}
+
+.price-row.total-row .price-label {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.total-value {
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+
+/* Promo info */
+.summary-promo-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  border-radius: 8px;
+  color: var(--green);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.summary-promo-info svg {
+  flex-shrink: 0;
+}
+
+/* CTA Button */
+.summary-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: all 0.3s ease;
+  margin-top: 4px;
+}
+
+.summary-cta:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.summary-cta .spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Disclaimer */
+.summary-disclaimer {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .seat-summary-panel {
+    position: relative;
+    top: auto;
+    max-height: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .seat-summary-panel {
+    padding: 16px;
+  }
+
+  .tier-breakdown {
+    flex-wrap: wrap;
+  }
+
+  .tier-middle {
+    order: 3;
+    width: 100%;
+  }
+
+  .tier-right {
+    order: 2;
+    text-align: left;
+  }
+
+  .seat-labels {
+    font-size: 0.8rem;
+  }
+
+  .summary-cta {
+    padding: 14px 16px;
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .seat-summary-panel {
+    padding: 12px;
+    gap: 16px;
+  }
+
+  .summary-title {
+    font-size: 1rem;
+  }
+
+  .summary-meta {
+    font-size: 0.8rem;
+  }
+
+  .section-title {
+    font-size: 0.85rem;
+  }
+
+  .tier-breakdown {
+    padding: 8px;
+    font-size: 0.8rem;
+  }
+
+  .price-section {
+    padding: 12px;
+  }
+
+  .price-row {
+    font-size: 0.85rem;
+  }
+
+  .total-value {
+    font-size: 1.1rem;
+  }
+
+  .summary-cta {
+    padding: 12px 14px;
+    font-size: 0.9rem;
+    gap: 6px;
+  }
+
+  .summary-cta svg {
+    width: 16px;
+    height: 16px;
+  }
+}

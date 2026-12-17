@@ -206,23 +206,36 @@ router.post(
     if (smsSent && sentToMsg) sentToMsg += ' and SMS';
     else if (smsSent) sentToMsg += `${otpMobile.slice(-4)}` + ' (SMS)';
 
-    if (!emailSent && !smsSent) {
+    // Allow registration to proceed if at least email was sent, or if SMS was requested but failed with specific reasons
+    // This allows users to continue even if SMS service has issues (unpaid account, etc.)
+    const canProceed = emailSent || (otpMethod === 'sms' && otpMobile);
+    
+    if (!canProceed || (!emailSent && otpMethod === 'email')) {
       if (otpId) await Otp.deleteOne({ _id: otpId }).catch(() => {});
       return res.status(500).json({
-        message: 'Failed to send OTP. Please try again.',
-        emailDelivered: false,
-        smsDelivered: false,
+        message: 'Failed to send OTP. Please try again or use a different method.',
+        emailDelivered: emailSent,
+        smsDelivered: smsSent,
         whatsappDelivered: false,
       });
     }
 
+    // Build detailed error message if SMS was requested but failed
+    let warningMsg = '';
+    if (otpMethod === 'sms' && !smsSent && emailSent) {
+      const smsError = smsResult.status === 'fulfilled' ? smsResult.value?.reason : 'Unknown error';
+      warningMsg = `\n⚠️ SMS delivery failed (${smsError}). OTP sent to email instead.`;
+    }
+
     res.json({
-      message: `${purpose === 'register' ? 'Registration' : 'Login'} code sent to ${sentToMsg}. It expires in ${OTP_TTL_MINUTES} minutes.`,
+      message: `${purpose === 'register' ? 'Registration' : 'Login'} code sent to ${sentToMsg}. It expires in ${OTP_TTL_MINUTES} minutes.${warningMsg}`,
       sentTo: sentToMsg,
       emailDelivered: emailSent,
       smsDelivered: smsSent,
       whatsappDelivered: waSent,
       otpMethod,
+      fallbackToEmail: !smsSent && emailSent && otpMethod === 'sms',
+      smsError: !smsSent && otpMethod === 'sms' ? (smsResult.status === 'fulfilled' ? smsResult.value?.reason : 'Network error') : null,
       ...(process.env.NODE_ENV !== 'production' ? { debugCode: code } : {}),
     });
   })

@@ -61,6 +61,12 @@ export default function Register() {
         otpMethod,
       });
       setSentTo(data.sentTo);
+      
+      // Show warning if SMS was requested but email fallback happened
+      if (data.fallbackToEmail && otpMethod === 'sms') {
+        setError(`⚠️ SMS delivery failed: ${data.smsError || 'Service unavailable'}. OTP sent to email instead.`);
+      }
+      
       setStep('otp');
     } catch (err) {
       setError(apiError(err));

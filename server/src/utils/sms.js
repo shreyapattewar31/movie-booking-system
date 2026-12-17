@@ -56,11 +56,16 @@ export const sendSms = async (mobile, message) => {
       const reason = Array.isArray(data?.message)
         ? data.message.join('; ')
         : data?.message || `Fast2SMS error ${res.status}`;
+      
+      // Log specific error for debugging
+      console.error(`[SMS Error for ${number}] Status: ${res.status}, Message: ${reason}`);
+      
       return { sent: false, reason };
     }
 
     return { sent: true, requestId: data?.request_id };
   } catch (err) {
+    console.error(`[SMS Network Error] ${err.message}`);
     return { sent: false, reason: err.message };
   }
 };

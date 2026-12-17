@@ -1,155 +1,194 @@
 /**
- * WhatsApp delivery — Jaldi WhatsApp API
+ * WhatsApp delivery — Twilio WhatsApp API
  *
  * Set in server/.env:
- *   JALDI_WHATSAPP_API_KEY    — Your Jaldi API key
- *   JALDI_WHATSAPP_PHONE      — Your WhatsApp number (919876543210)
- *   JALDI_WHATSAPP_API_URL    — Jaldi API endpoint (https://api.jaldi.me/api/v1/whatsapp)
+ *   TWILIO_ACCOUNT_SID           — Your Twilio Account SID
+ *   TWILIO_AUTH_TOKEN            — Your Twilio Auth Token
+ *   TWILIO_WHATSAPP_FROM         — Your Twilio WhatsApp sender (whatsapp:+17372508034)
+ *   TWILIO_WHATSAPP_CONTENT_SID  — Your Twilio content template SID (optional)
  *
  * When keys are absent, every call returns { sent: false, reason: … }.
  *
- * Jaldi WhatsApp API endpoint: https://api.jaldi.me/api/v1/whatsapp
+ * Twilio WhatsApp API: https://www.twilio.com/docs/whatsapp/api
  */
 
-const JALDI_API_BASE = process.env.JALDI_WHATSAPP_API_URL || 'https://api.jaldi.me/api/v1/whatsapp';
+import twilio from 'twilio';
+
+let twilioClient = null;
 
 /**
- * Send a WhatsApp text message via Jaldi WhatsApp API
- * @param {string} mobile   Recipient mobile — 10-digit Indian number or full E.164 (91XXXXXXXXXX)
+ * Get or initialize Twilio client
+ */
+const getTwilioClient = () => {
+  if (twilioClient) return twilioClient;
+  
+  const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+  
+  if (!accountSid || !authToken) {
+    return null;
+  }
+  
+  twilioClient = twilio(accountSid, authToken);
+  return twilioClient;
+};
+
+/**
+ * Normalize phone number to E.164 format for WhatsApp
+ * Handles 10-digit Indian numbers by prefixing +91
+ * @param {string} mobile Phone number (10-digit or E.164)
+ * @returns {string} WhatsApp format: whatsapp:+<E.164>
+ */
+const normalizePhoneForWhatsApp = (mobile) => {
+  if (!mobile) return null;
+  
+  // Remove all non-digits
+  const digits = String(mobile).replace(/\D/g, '');
+  
+  // Convert to E.164
+  let e164;
+  if (digits.length === 10) {
+    // Indian 10-digit number
+    e164 = `91${digits}`;
+  } else if (digits.length === 12 && digits.startsWith('91')) {
+    // Already has +91 prefix as 91XXXXXXXXXX
+    e164 = digits;
+  } else if (digits.length === 11 && digits.startsWith('1')) {
+    // US number (1XXXXXXXXXX)
+    e164 = digits;
+  } else if (digits.length > 10) {
+    // Assume it's already E.164 without +
+    e164 = digits;
+  } else {
+    // Invalid format
+    return null;
+  }
+  
+  return `whatsapp:+${e164}`;
+};
+
+/**
+ * Send a WhatsApp text message via Twilio
+ * @param {string} mobile   Recipient mobile — 10-digit Indian number or full E.164
  * @param {string} message  Plain-text message body
  */
 export const sendWhatsApp = async (mobile, message) => {
-  const apiKey = process.env.JALDI_WHATSAPP_API_KEY?.trim();
-  if (!apiKey) {
-    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_API_KEY missing)' };
+  const client = getTwilioClient();
+  if (!client) {
+    const reason = 'Twilio WhatsApp not configured (TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN missing)';
+    console.warn(`[Twilio] ${reason}`);
+    return { sent: false, reason };
   }
-
-  const senderPhone = process.env.JALDI_WHATSAPP_PHONE?.trim();
-  if (!senderPhone) {
-    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_PHONE missing)' };
+  
+  const from = process.env.TWILIO_WHATSAPP_FROM?.trim();
+  if (!from) {
+    const reason = 'Twilio WhatsApp not configured (TWILIO_WHATSAPP_FROM missing)';
+    console.warn(`[Twilio] ${reason}`);
+    return { sent: false, reason };
   }
-
-  // Normalize recipient to E.164: 919876543210
-  const digits = String(mobile).replace(/\D/g, '');
-  const recipientNumber =
-    digits.length === 10
-      ? `91${digits}`
-      : digits.length === 12 && digits.startsWith('91')
-        ? digits
-        : `91${digits}`;
-
+  
+  const to = normalizePhoneForWhatsApp(mobile);
+  if (!to) {
+    const reason = `Invalid phone number format: ${mobile}`;
+    console.error(`[Twilio] ${reason}`);
+    return { sent: false, reason };
+  }
+  
+  console.log(`[Twilio] Sending message via sendWhatsApp`);
+  console.log(`[Twilio]   from: ${from}`);
+  console.log(`[Twilio]   to: ${to}`);
+  console.log(`[Twilio]   body: ${message.substring(0, 60)}...`);
+  
   try {
-    const payload = {
-      phone: senderPhone,
-      recipient: recipientNumber,
-      message: message,
-      type: 'text',
-    };
-
-    const res = await fetch(`${JALDI_API_BASE}/messages/send`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-      },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify(payload),
+    const result = await client.messages.create({
+      from,
+      to,
+      body: message,
     });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      const errorMsg = data?.error?.message || data?.message || `API error ${res.status}`;
-      return { sent: false, reason: errorMsg };
-    }
-
-    if (data?.success || data?.message_id || data?.id) {
-      return { sent: true, messageId: data.message_id || data.id || 'sent' };
-    }
-
-    return { sent: false, reason: 'Invalid response from API' };
-  } catch (err) {
-    return { sent: false, reason: err.message };
-  }
-};
-
-/**
- * Send a WhatsApp document (PDF, image, etc.) via Jaldi WhatsApp API
- * @param {string} mobile     Recipient mobile — 10-digit Indian number or full E.164
- * @param {Buffer} fileBuffer File content as Buffer
- * @param {string} filename   Original filename (e.g., 'ticket.pdf')
- * @param {string} caption    Optional caption/message
- */
-export const sendWhatsAppDocument = async (mobile, fileBuffer, filename, caption = '') => {
-  const apiKey = process.env.JALDI_WHATSAPP_API_KEY?.trim();
-  if (!apiKey) {
-    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_API_KEY missing)' };
-  }
-
-  const senderPhone = process.env.JALDI_WHATSAPP_PHONE?.trim();
-  if (!senderPhone) {
-    return { sent: false, reason: 'Jaldi WhatsApp not configured (JALDI_WHATSAPP_PHONE missing)' };
-  }
-
-  // Normalize recipient to E.164: 919876543210
-  const digits = String(mobile).replace(/\D/g, '');
-  const recipientNumber =
-    digits.length === 10
-      ? `91${digits}`
-      : digits.length === 12 && digits.startsWith('91')
-        ? digits
-        : `91${digits}`;
-
-  try {
-    // Jaldi supports document upload via multipart form-data
-    const formData = new FormData();
     
-    // Determine MIME type from filename
-    let mimeType = 'application/octet-stream';
-    if (filename.endsWith('.pdf')) mimeType = 'application/pdf';
-    else if (filename.endsWith('.png')) mimeType = 'image/png';
-    else if (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) mimeType = 'image/jpeg';
-
-    const blob = new Blob([fileBuffer], { type: mimeType });
-    formData.append('file', blob, filename);
-    formData.append('phone', senderPhone);
-    formData.append('recipient', recipientNumber);
-    formData.append('caption', caption);
-    formData.append('type', 'document');
-
-    const res = await fetch(`${JALDI_API_BASE}/documents/send`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        // Don't set Content-Type for FormData - browser will set it with boundary
-      },
-      signal: AbortSignal.timeout(30000),
-      body: formData,
-    });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      const errorMsg = data?.error?.message || data?.message || `API error ${res.status}`;
-      return { sent: false, reason: errorMsg };
-    }
-
-    if (data?.success || data?.message_id || data?.id) {
-      return { sent: true, messageId: data.message_id || data.id || 'sent' };
-    }
-
-    return { sent: false, reason: 'Invalid response from API' };
+    console.log(`[Twilio] ✓ Message created! SID: ${result.sid}, Status: ${result.status}`);
+    return { sent: true, messageId: result.sid };
   } catch (err) {
+    console.error(`[Twilio] ✗ Error sending message: ${err.message}`);
+    console.error(`[Twilio]   Code: ${err.code}`);
+    console.error(`[Twilio]   Details: ${err.details}`);
     return { sent: false, reason: err.message };
   }
 };
 
 /**
- * Send a booking confirmation ticket message on WhatsApp with PDF attachment.
+ * Send a WhatsApp message using template (content SID)
+ * @param {string} mobile     Recipient mobile
+ * @param {object} variables  Template variables { 1: 'value1', 2: 'value2' }
+ */
+export const sendWhatsAppTemplate = async (mobile, variables = {}) => {
+  const client = getTwilioClient();
+  if (!client) {
+    const reason = 'Twilio WhatsApp not configured (TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN missing)';
+    console.warn(`[Twilio Template] ${reason}`);
+    return { sent: false, reason };
+  }
+  
+  const from = process.env.TWILIO_WHATSAPP_FROM?.trim();
+  const contentSid = process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
+  
+  if (!from) {
+    const reason = 'Twilio WhatsApp not configured (TWILIO_WHATSAPP_FROM missing)';
+    console.warn(`[Twilio Template] ${reason}`);
+    return { sent: false, reason };
+  }
+  
+  if (!contentSid) {
+    const reason = 'Twilio WhatsApp not configured (TWILIO_WHATSAPP_CONTENT_SID missing)';
+    console.warn(`[Twilio Template] ${reason}`);
+    return { sent: false, reason };
+  }
+  
+  const to = normalizePhoneForWhatsApp(mobile);
+  if (!to) {
+    const reason = `Invalid phone number format: ${mobile}`;
+    console.error(`[Twilio Template] ${reason}`);
+    return { sent: false, reason };
+  }
+  
+  console.log(`[Twilio Template] Sending template message`);
+  console.log(`[Twilio Template]   from: ${from}`);
+  console.log(`[Twilio Template]   to: ${to}`);
+  console.log(`[Twilio Template]   contentSid: ${contentSid}`);
+  console.log(`[Twilio Template]   variables: ${JSON.stringify(variables)}`);
+  
+  try {
+    const result = await client.messages.create({
+      from,
+      to,
+      contentSid,
+      contentVariables: JSON.stringify(variables),
+    });
+    
+    console.log(`[Twilio Template] ✓ Message created! SID: ${result.sid}, Status: ${result.status}`);
+    return { sent: true, messageId: result.sid };
+  } catch (err) {
+    console.error(`[Twilio Template] ✗ Error sending template: ${err.message}`);
+    console.error(`[Twilio Template]   Code: ${err.code}`);
+    console.error(`[Twilio Template]   Details: ${err.details}`);
+    return { sent: false, reason: err.message };
+  }
+};
+
+/**
+ * Send a booking confirmation ticket message on WhatsApp.
  */
 export const sendTicketWhatsApp = async (booking, pdfBuffer = null) => {
   const mobile = booking.user?.mobile;
-  if (!mobile) return { sent: false, reason: 'No mobile on user record' };
+  
+  console.log(`[WhatsApp] Processing booking ${booking._id}`);
+  console.log(`[WhatsApp] booking.user = ${booking.user ? booking.user._id : 'null'}`);
+  console.log(`[WhatsApp] booking.user.mobile = ${mobile || 'null/undefined'}`);
+  
+  if (!mobile) {
+    console.warn(`[WhatsApp] No mobile number on user record for booking ${booking._id}`);
+    return { sent: false, reason: 'No mobile on user record' };
+  }
 
   const siteName = process.env.SITE_NAME?.trim() || 'Movie Booking System';
   const userName = booking.user?.name || 'Guest';
@@ -185,25 +224,38 @@ export const sendTicketWhatsApp = async (booking, pdfBuffer = null) => {
     `💳 Amount Paid: *₹${booking.totalAmount}*\n\n` +
     `PDF ticket attached. Show this code or the QR at theatre entrance. Enjoy your movie! 🎉`;
 
-  // Send text message first
+  console.log(`[WhatsApp] Sending to mobile: ${mobile}`);
+  
+  // Try sending with content template first (Twilio free trial requirement)
+  const contentSid = process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
+  
+  if (contentSid) {
+    console.log(`[WhatsApp] Using content template SID: ${contentSid}`);
+    const templateResult = await sendWhatsAppTemplate(mobile, {
+      1: userName,
+      2: movieTitle,
+      3: ticketCode,
+      4: String(booking.totalAmount),
+    });
+    
+    if (templateResult.sent) {
+      console.log(`[WhatsApp] ✓ Template sent! SID: ${templateResult.messageId}`);
+      return templateResult;
+    }
+    
+    console.warn(`[WhatsApp] Template failed (${templateResult.reason}), falling back to custom body`);
+  }
+  
+  // Fallback to custom message body (may fail in trial mode)
+  console.log(`[WhatsApp] Sending custom body message`);
   const result = await sendWhatsApp(mobile, message);
   
-  // If we have PDF buffer and text sent, also try to send PDF as document
-  if (pdfBuffer && result.sent) {
-    try {
-      const ticketCode = booking.ticketCode || String(booking._id);
-      const pdfResult = await sendWhatsAppDocument(mobile, pdfBuffer, `${ticketCode}-ticket.pdf`, 'Your Movie Ticket (PDF)');
-      if (!pdfResult.sent) {
-        console.warn(`[TicketWhatsApp] PDF failed to send to ${mobile}: ${pdfResult.reason}`);
-      }
-    } catch (err) {
-      console.warn(`[TicketWhatsApp] Error sending PDF: ${err.message}`);
-    }
+  if (result.sent) {
+    console.log(`[WhatsApp] ✓ Message sent! SID: ${result.messageId}`);
+  } else {
+    console.error(`[WhatsApp] ✗ Failed to send: ${result.reason}`);
   }
-
-  if (!result.sent) {
-    console.warn(`[TicketWhatsApp] Failed to send to ${mobile}: ${result.reason}`);
-  }
+  
   return result;
 };
 

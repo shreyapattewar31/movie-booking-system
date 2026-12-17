@@ -16,6 +16,12 @@ import Booking from '../models/Booking.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { expirePendingBookings } from '../utils/holds.js';
+import {
+  generateSeatLayout,
+  countSeatsFromLayout,
+  preserveBookedSeats,
+  calculateNewTierCounts,
+} from '../utils/seatLayout.js';
 
 const router = Router();
 
@@ -82,7 +88,6 @@ router.get(
     const seatTiers = Object.fromEntries(
       Object.keys(seatPrices).map((label) => [label, seatTierForShow(label, show)])
     );
-    const hasCustomLayout = show.layoutSnapshot && show.layoutSnapshot.length > 0;
     res.json({
       show,
       seatLabels: show.seatLabels(),
@@ -92,7 +97,7 @@ router.get(
       tierLabels: TIER_LABELS,
       convenienceFeeRate: CONVENIENCE_FEE_RATE,
       taxRate: TAX_RATE,
-      layoutSnapshot: hasCustomLayout ? show.layoutSnapshot : null,
+      layoutSnapshot: show.layoutSnapshot && show.layoutSnapshot.length > 0 ? show.layoutSnapshot : null,
     });
   })
 );
@@ -103,7 +108,7 @@ router.post(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { movie, date, time, screen, totalSeats, pricing, theatre } = req.body;
+    const { movie, date, time, screen, totalSeats, pricing, theatre, tierSeats } = req.body;
     const movieDoc = await Movie.findById(movie);
     if (!movieDoc) return res.status(400).json({ message: 'Selected movie does not exist.' });
 
@@ -122,19 +127,31 @@ router.post(
     });
     if (overlap) return res.status(409).json({ message: overlap });
 
+    // Generate tier-based layout
+    const finalTierSeats = tierSeats || {
+      silver: Math.round(totalSeats * 0.4),
+      gold: Math.round(totalSeats * 0.5),
+      recliner: Math.round(totalSeats * 0.1),
+    };
+    
+    const { layoutSnapshot, tierCounts } = generateSeatLayout(
+      finalTierSeats.silver,
+      finalTierSeats.gold,
+      finalTierSeats.recliner,
+      []
+    );
+
     const show = await Show.create({
       movie,
       date,
       time,
       screen,
-      totalSeats,
+      totalSeats: tierCounts.silver + tierCounts.gold + tierCounts.recliner,
+      tierSeats: tierCounts,
       pricing,
       theatre: theatreDoc?._id || null,
       city: theatreDoc?.city || '',
-      // Snapshot the theatre's custom layout for this screen (if any).
-      // The snapshot is stored with the show so the seat map stays stable
-      // even if the theatre layout is later edited by an admin.
-      layoutSnapshot: theatreDoc?.layoutForScreen(screen)?.rows || [],
+      layoutSnapshot, // Use tier-based layout instead of theatre default
     });
     res.status(201).json({ show: await show.populate(['movie', { path: 'theatre', select: 'city name screens' }]) });
   })
@@ -149,20 +166,95 @@ router.put(
     const show = await Show.findById(req.params.id);
     if (!show) return res.status(404).json({ message: 'Show not found.' });
 
-    const { movie, date, time, screen, totalSeats, pricing, theatre } = req.body;
-    if (totalSeats !== undefined && totalSeats < show.bookedSeats.length) {
-      return res.status(400).json({
-        message: `Cannot reduce total seats below already booked seats (${show.bookedSeats.length}).`,
-      });
-    }
-    if (totalSeats !== undefined && totalSeats < show.totalSeats) {
-      const valid = new Set(seatLabelsFor(totalSeats));
-      const orphaned = show.bookedSeats.filter((s) => !valid.has(s));
-      if (orphaned.length) {
+    const { movie, date, time, screen, totalSeats, pricing, theatre, tierSeats, tierDeltas } = req.body;
+    
+    // If tier counts are explicitly provided, recalculate layout
+    if (tierSeats || tierDeltas) {
+      const oldLayout = show.layoutSnapshot || [];
+      const oldBookedSeats = show.bookedSeats || [];
+      
+      // Get current tier counts: from layout if exists, else from show.tierSeats (may be populated from earlier), else default
+      let currentCounts = countSeatsFromLayout(oldLayout);
+      if (currentCounts.total === 0 && show.tierSeats) {
+        // Layout is empty but tierSeats field exists; use it as current state
+        currentCounts = show.tierSeats;
+      } else if (currentCounts.total === 0) {
+        // No layout and no tierSeats; default distribution based on totalSeats
+        currentCounts = {
+          silver: Math.round(show.totalSeats * 0.4),
+          gold: Math.round(show.totalSeats * 0.5),
+          recliner: Math.round(show.totalSeats * 0.1),
+        };
+      }
+      
+      // Determine new tier counts
+      let newTierCounts = tierSeats;
+      if (!tierSeats && tierDeltas) {
+        newTierCounts = calculateNewTierCounts(
+          show.totalSeats,
+          totalSeats !== undefined ? totalSeats : show.totalSeats,
+          currentCounts,
+          tierDeltas
+        );
+      } else if (!tierSeats && totalSeats !== undefined) {
+        // User changed total seats without specifying tiers
+        newTierCounts = calculateNewTierCounts(show.totalSeats, totalSeats, currentCounts);
+      }
+
+      if (newTierCounts) {
+        // Generate new layout
+        const { layoutSnapshot: newLayout, tierCounts: finalCounts } = generateSeatLayout(
+          newTierCounts.silver,
+          newTierCounts.gold,
+          newTierCounts.recliner,
+          oldBookedSeats
+        );
+
+        // Try to preserve booked seats
+        const preservedSeats = preserveBookedSeats(oldLayout, newLayout, oldBookedSeats);
+
+        show.layoutSnapshot = newLayout;
+        show.tierSeats = finalCounts;
+        show.totalSeats = finalCounts.silver + finalCounts.gold + finalCounts.recliner;
+        show.bookedSeats = preservedSeats;
+      }
+    } else if (totalSeats !== undefined && totalSeats !== show.totalSeats) {
+      // User only changed total seats, no explicit tier info
+      if (totalSeats < show.bookedSeats.length) {
         return res.status(400).json({
-          message: `Cannot shrink layout: seats ${orphaned.join(', ')} are already booked.`,
+          message: `Cannot reduce total seats below already booked seats (${show.bookedSeats.length}).`,
         });
       }
+
+      const oldLayout = show.layoutSnapshot || [];
+      const oldBookedSeats = show.bookedSeats || [];
+      
+      // Get current tier counts: from layout if exists, else from show.tierSeats, else default
+      let currentCounts = countSeatsFromLayout(oldLayout);
+      if (currentCounts.total === 0 && show.tierSeats) {
+        currentCounts = show.tierSeats;
+      } else if (currentCounts.total === 0) {
+        currentCounts = {
+          silver: Math.round(show.totalSeats * 0.4),
+          gold: Math.round(show.totalSeats * 0.5),
+          recliner: Math.round(show.totalSeats * 0.1),
+        };
+      }
+      
+      const newTierCounts = calculateNewTierCounts(show.totalSeats, totalSeats, currentCounts);
+      const { layoutSnapshot: newLayout, tierCounts: finalCounts } = generateSeatLayout(
+        newTierCounts.silver,
+        newTierCounts.gold,
+        newTierCounts.recliner,
+        oldBookedSeats
+      );
+
+      const preservedSeats = preserveBookedSeats(oldLayout, newLayout, oldBookedSeats);
+
+      show.layoutSnapshot = newLayout;
+      show.tierSeats = finalCounts;
+      show.totalSeats = finalCounts.silver + finalCounts.gold + finalCounts.recliner;
+      show.bookedSeats = preservedSeats;
     }
 
     if (movie) {
@@ -195,7 +287,6 @@ router.put(
     show.date = date ?? show.date;
     show.time = time ?? show.time;
     show.screen = screen ?? show.screen;
-    if (totalSeats !== undefined) show.totalSeats = totalSeats;
     if (pricing) {
       show.pricing = {
         silver: pricing.silver ?? show.pricing.silver,

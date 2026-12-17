@@ -170,23 +170,40 @@ router.post(
       await populated.save();
     }
 
-    // Fire all notification channels concurrently.
-    const [emailResult, smsResult, waResult] = await Promise.allSettled([
-      sendTicketEmail(populated),
-      sendTicketSms(populated),
-      sendTicketWhatsApp(populated),
-    ]);
+    // ✓ Send response IMMEDIATELY with confirmed booking
+    res.json({ booking: populated, emailSent: false, smsSent: false, whatsappSent: false });
 
-    const emailSent    = emailResult.status === 'fulfilled' && emailResult.value?.sent;
-    const smsSent      = smsResult.status   === 'fulfilled' && smsResult.value?.sent;
-    const whatsappSent = waResult.status    === 'fulfilled' && waResult.value?.sent;
+    // ✓ Fire notifications ASYNCHRONOUSLY (non-blocking) AFTER response is sent
+    // Wrapped in try/catch so any failure doesn't crash the process
+    (async () => {
+      try {
+        console.log(`[Notification] Starting async notifications for booking ${booking._id}`);
+        console.log(`[Notification] User ID: ${populated.user?._id}, Mobile: ${populated.user?.mobile}, Email: ${populated.user?.email}`);
+        
+        const [emailResult, smsResult, waResult] = await Promise.allSettled([
+          sendTicketEmail(populated),
+          sendTicketSms(populated),
+          sendTicketWhatsApp(populated),
+        ]);
 
-    if (emailSent) {
-      populated.emailSentAt = new Date();
-      await populated.save();
-    }
+        const emailSent    = emailResult.status === 'fulfilled' && emailResult.value?.sent;
+        const smsSent      = smsResult.status   === 'fulfilled' && smsResult.value?.sent;
+        const whatsappSent = waResult.status    === 'fulfilled' && waResult.value?.sent;
+        
+        console.log(`[Notification] Results for booking ${booking._id}:`);
+        console.log(`  Email: ${emailSent ? '✓ sent' : '✗ failed'} ${emailResult.status === 'fulfilled' ? `(${emailResult.value?.reason || 'success'})` : `(${emailResult.reason})`}`);
+        console.log(`  SMS: ${smsSent ? '✓ sent' : '✗ failed'} ${smsResult.status === 'fulfilled' ? `(${smsResult.value?.reason || 'success'})` : `(${smsResult.reason})`}`);
+        console.log(`  WhatsApp: ${whatsappSent ? '✓ sent' : '✗ failed'} ${waResult.status === 'fulfilled' ? `(${waResult.value?.reason || 'success'})` : `(${waResult.reason})`}`);
 
-    res.json({ booking: populated, emailSent, smsSent, whatsappSent });
+        if (emailSent) {
+          populated.emailSentAt = new Date();
+          await populated.save();
+          console.log(`[Notification] ✓ Marked emailSentAt for booking ${booking._id}`);
+        }
+      } catch (err) {
+        console.error(`[Notification] Unexpected error in async notifications: ${err.message}`);
+      }
+    })();
   })
 );
 

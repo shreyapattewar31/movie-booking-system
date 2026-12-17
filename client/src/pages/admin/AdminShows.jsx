@@ -13,6 +13,9 @@ const emptyForm = {
   theatre: '',
   screen: '',
   totalSeats: '60',
+  silverSeats: '24',
+  goldSeats: '30',
+  reclinerSeats: '6',
   silver: '180',
   gold: '250',
   recliner: '400',
@@ -79,6 +82,10 @@ export default function AdminShows() {
     setEditing(s);
     const theatreId = s.theatre?._id || s.theatre || '';
     const theatre = theatres.find((t) => String(t._id) === String(theatreId));
+    
+    // Extract tier seat counts from show if available
+    const tierSeats = s.tierSeats || { silver: 0, gold: 0, recliner: 0 };
+    
     setForm({
       movie: s.movie?._id || '',
       date: s.date,
@@ -87,6 +94,9 @@ export default function AdminShows() {
       theatre: theatreId,
       screen: s.screen,
       totalSeats: String(s.totalSeats),
+      silverSeats: String(tierSeats.silver || 0),
+      goldSeats: String(tierSeats.gold || 0),
+      reclinerSeats: String(tierSeats.recliner || 0),
       silver: String(s.pricing?.silver ?? ''),
       gold: String(s.pricing?.gold ?? ''),
       recliner: String(s.pricing?.recliner ?? ''),
@@ -103,8 +113,18 @@ export default function AdminShows() {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(form.time)) e.time = 'Pick a time.';
     if (!form.theatre) e.theatre = 'Select a theatre.';
     if (!form.screen.trim()) e.screen = 'Screen is required.';
-    const seats = Number(form.totalSeats);
-    if (!Number.isInteger(seats) || seats < 10 || seats > 260) e.totalSeats = 'Seats must be 10–260.';
+    
+    // Validate tier seats
+    const silverSeats = Number(form.silverSeats);
+    const goldSeats = Number(form.goldSeats);
+    const reclinerSeats = Number(form.reclinerSeats);
+    const calculatedTotal = silverSeats + goldSeats + reclinerSeats;
+    
+    if (!Number.isInteger(silverSeats) || silverSeats < 0) e.silverSeats = 'Enter a valid number.';
+    if (!Number.isInteger(goldSeats) || goldSeats < 0) e.goldSeats = 'Enter a valid number.';
+    if (!Number.isInteger(reclinerSeats) || reclinerSeats < 0) e.reclinerSeats = 'Enter a valid number.';
+    if (calculatedTotal < 10 || calculatedTotal > 260) e.totalSeats = 'Total must be 10–260.';
+    
     for (const tier of ['silver', 'gold', 'recliner']) {
       const v = Number(form[tier]);
       if (form[tier] === '' || isNaN(v) || v < 0) e[tier] = 'Enter a valid price.';
@@ -118,6 +138,14 @@ export default function AdminShows() {
     setModalError('');
     if (!validate()) return;
     setSaving(true);
+    
+    const tierSeats = {
+      silver: Number(form.silverSeats),
+      gold: Number(form.goldSeats),
+      recliner: Number(form.reclinerSeats),
+    };
+    const totalSeats = tierSeats.silver + tierSeats.gold + tierSeats.recliner;
+    
     const payload = {
       movie: form.movie,
       date: form.date,
@@ -125,7 +153,8 @@ export default function AdminShows() {
       theatre: form.theatre,
       city: form.city,
       screen: form.screen,
-      totalSeats: Number(form.totalSeats),
+      totalSeats,
+      tierSeats,
       pricing: {
         silver: Number(form.silver),
         gold: Number(form.gold),
@@ -191,12 +220,15 @@ export default function AdminShows() {
               <th>Time</th>
               <th>Screen</th>
               <th>Seats (avail/total)</th>
-              <th>Silver / Gold / Recliner</th>
+              <th>Tiers (Silver / Gold / Recliner)</th>
+              <th>Pricing</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {visible.map((s) => (
+            {visible.map((s) => {
+              const tierCounts = s.tierSeats || { silver: 0, gold: 0, recliner: 0 };
+              return (
               <tr key={s._id}>
                 <td>{s.movie?.title || '—'}</td>
                 <td>
@@ -207,13 +239,19 @@ export default function AdminShows() {
                 <td>{formatTime(s.time)}</td>
                 <td>{s.screen}</td>
                 <td>{s.totalSeats - s.bookedSeats.length} / {s.totalSeats}</td>
-                <td>₹{s.pricing?.silver} / ₹{s.pricing?.gold} / ₹{s.pricing?.recliner}</td>
+                <td>
+                  <span className="muted small">
+                    {tierCounts.silver} / {tierCounts.gold} / {tierCounts.recliner}
+                  </span>
+                </td>
+                <td className="muted small">₹{s.pricing?.silver} / ₹{s.pricing?.gold} / ₹{s.pricing?.recliner}</td>
                 <td className="row-actions">
                   <button className="btn btn-outline btn-sm" onClick={() => openEdit(s)}>Edit</button>
                   <button className="btn btn-danger btn-sm" onClick={() => remove(s)}>Delete</button>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -297,29 +335,65 @@ export default function AdminShows() {
                 </select>
                 {formErrors.screen && <span className="field-error">{formErrors.screen}</span>}
               </label>
-              <label>
-                Total seats (10–260)
-                <input type="number" min="10" max="260" step="10" value={form.totalSeats} onChange={set('totalSeats')} />
-                {formErrors.totalSeats && <span className="field-error">{formErrors.totalSeats}</span>}
-              </label>
             </div>
+            
+            <h3 style={{ marginTop: '20px', marginBottom: '12px' }}>Seat Distribution by Tier</h3>
             <p className="muted small">
-              Overlap guard: a screen stays busy for the movie runtime + 20 min cleanup, so clashing
-              showtimes on the same screen are blocked automatically.
+              Define seats for each tier. Total will be automatically calculated.
             </p>
+            
             <div className="form-row form-row-3">
               <label>
-                Silver / Classic ₹ (rows A–B)
+                Silver / Classic Seats
+                <input 
+                  type="number" 
+                  min="0" 
+                  value={form.silverSeats} 
+                  onChange={(e) => setForm({ ...form, silverSeats: e.target.value })}
+                />
+                {formErrors.silverSeats && <span className="field-error">{formErrors.silverSeats}</span>}
+              </label>
+              <label>
+                Gold / Prime Seats
+                <input 
+                  type="number" 
+                  min="0" 
+                  value={form.goldSeats} 
+                  onChange={(e) => setForm({ ...form, goldSeats: e.target.value })}
+                />
+                {formErrors.goldSeats && <span className="field-error">{formErrors.goldSeats}</span>}
+              </label>
+              <label>
+                Recliner / VIP Seats
+                <input 
+                  type="number" 
+                  min="0" 
+                  value={form.reclinerSeats} 
+                  onChange={(e) => setForm({ ...form, reclinerSeats: e.target.value })}
+                />
+                {formErrors.reclinerSeats && <span className="field-error">{formErrors.reclinerSeats}</span>}
+              </label>
+            </div>
+            
+            <div style={{ padding: '12px', background: 'var(--surface-2)', borderRadius: 'var(--radius)', marginBottom: '16px' }}>
+              <strong>Total Seats: {Number(form.silverSeats || 0) + Number(form.goldSeats || 0) + Number(form.reclinerSeats || 0)}</strong>
+              {formErrors.totalSeats && <div className="field-error">{formErrors.totalSeats}</div>}
+            </div>
+
+            <h3 style={{ marginTop: '20px', marginBottom: '12px' }}>Pricing by Tier</h3>
+            <div className="form-row form-row-3">
+              <label>
+                Silver / Classic ₹
                 <input type="number" min="0" value={form.silver} onChange={set('silver')} />
                 {formErrors.silver && <span className="field-error">{formErrors.silver}</span>}
               </label>
               <label>
-                Gold / Prime ₹ (rows C–E)
+                Gold / Prime ₹
                 <input type="number" min="0" value={form.gold} onChange={set('gold')} />
                 {formErrors.gold && <span className="field-error">{formErrors.gold}</span>}
               </label>
               <label>
-                VIP / Recliner ₹ (rows F+)
+                VIP / Recliner ₹
                 <input type="number" min="0" value={form.recliner} onChange={set('recliner')} />
                 {formErrors.recliner && <span className="field-error">{formErrors.recliner}</span>}
               </label>

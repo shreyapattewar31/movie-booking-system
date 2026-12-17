@@ -42,6 +42,12 @@ const showSchema = new mongoose.Schema(
       min: [10, 'A show must have at least 10 seats'],
       max: [1300, 'A show can have at most 1300 seats (26 rows × 50 per row)'],
     },
+    // Tier-based seat counts (auto-calculated from layout, stored for quick reference)
+    tierSeats: {
+      silver: { type: Number, default: 0 },
+      gold: { type: Number, default: 0 },
+      recliner: { type: Number, default: 0 },
+    },
     pricing: {
       silver: { type: Number, required: [true, 'Silver price is required'], min: 0 },
       gold: { type: Number, required: [true, 'Gold price is required'], min: 0 },

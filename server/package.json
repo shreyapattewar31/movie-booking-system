@@ -23,6 +23,7 @@
     "nodemailer": "^10.6.1",
     "pdfkit": "^0.21.0",
     "qrcode": "^1.5.4",
-    "razorpay": "^2.9.8"
+    "razorpay": "^2.9.8",
+    "twilio": "^6.4.1"
   }
 }

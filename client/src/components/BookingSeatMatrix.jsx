@@ -88,6 +88,7 @@ export default function BookingSeatMatrix({
   const canSelect = (seatLabel) => !isBooked(seatLabel) && selectedSeats.length < maxSeats;
 
   // Group rows into REGULAR (silver), GOLD (gold), PREMIUM (recliner) sections
+  // No wrapping, no padding — use exact rows from backend layout
   const tierSections = useMemo(() => {
     const order = ['silver', 'gold', 'recliner'];
     const sections = new Map(order.map((t) => [t, []]));
@@ -98,29 +99,7 @@ export default function BookingSeatMatrix({
     });
     return order
       .map((tier) => {
-        let tierRows = sections.get(tier);
-        if (tier === 'silver') {
-          tierRows = tierRows.map(([rowLabel, labels], idx) => [
-            rowLabel,
-            labels.slice(0, idx === 0 ? 6 : 7),
-          ]);
-        } else if (tier === 'gold') {
-          tierRows = tierRows.map(([rowLabel, labels]) => {
-            const padded = [...labels];
-            for (let n = padded.length + 1; n <= 13; n++) {
-              padded.push(`${rowLabel}${n}`);
-            }
-            return [rowLabel, padded.slice(0, 13)];
-          });
-        } else if (tier === 'recliner') {
-          tierRows = tierRows.slice(0, 1).map(([rowLabel, labels]) => {
-            const padded = [...labels];
-            for (let n = padded.length + 1; n <= 15; n++) {
-              padded.push(`${rowLabel}${n}`);
-            }
-            return [rowLabel, padded.slice(0, 15)];
-          });
-        }
+        const tierRows = sections.get(tier);
         return {
           tier,
           title: TIER_DISPLAY[tier] || (tierLabels[tier] || tier).toUpperCase(),
@@ -278,7 +257,6 @@ export default function BookingSeatMatrix({
               </div>
 
               {section.rows.map(([rowLabel, labels]) => {
-                const sideCount = section.tier === 'gold' ? 3 : labels.length >= 16 ? 3 : 2;
                 return (
                   <div
                     key={rowLabel}
@@ -309,13 +287,14 @@ export default function BookingSeatMatrix({
                         const canSelectThis = canSelect(label) || selected;
                         const price = getSeatPrice(label);
 
-                        // Gold keeps 3 columns with 2 aisle gaps; Silver (7 seats) and Recliner have no aisle gaps
-                        const aisleGap =
-                          section.tier === 'gold' &&
-                          labels.length >= 8 &&
-                          (idx === sideCount || idx === labels.length - sideCount)
-                            ? 28
-                            : 0;
+                        // Calculate aisle gaps: insert gap at ~33% and ~67% of row for clean visual breaks
+                        // This scales to any row size (13, 15, etc.) without wrapping
+                        const totalSeats = labels.length;
+                        const thirdPoint = Math.floor(totalSeats / 3);
+                        const twoThirdPoint = Math.floor((2 * totalSeats) / 3);
+                        
+                        const aisleGap = 
+                          (idx === thirdPoint || idx === twoThirdPoint) ? 20 : 0;
 
                         const fill = selected ? '#facc15' : booked ? '#2563eb' : '#6b7280';
                         const textColor = selected ? '#111827' : booked ? '#ffffff' : '#e5e7eb';

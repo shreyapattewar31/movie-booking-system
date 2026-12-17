@@ -1,13 +1,24 @@
 import axios from 'axios';
-import ENV_CONFIG, { logEnvironmentInfo } from '../config/env.js';
 
-// Log environment info once on app load
-logEnvironmentInfo();
+// Auto-detect API base URL based on current domain
+const getApiBaseUrl = () => {
+  const hostname = window.location.hostname;
+  
+  // Local development
+  if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    console.log('[ENV] Local mode detected, API: http://localhost:5000/api');
+    return 'http://localhost:5000/api';
+  }
+  
+  // Production
+  console.log('[ENV] Production mode detected, API: https://cine-movie-booking-system.vercel.app/api');
+  return 'https://cine-movie-booking-system.vercel.app/api';
+};
 
 // Create axios instance with auto-detected API URL
 const api = axios.create({
-  baseURL: ENV_CONFIG.API_BASE_URL,
-  timeout: 30000,
+  baseURL: getApiBaseUrl(),
+  timeout: 30000, // 30 second timeout for cold-start servers
   headers: {
     'Content-Type': 'application/json',
   },
@@ -19,23 +30,12 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-  
-  // Log API calls in debug mode
-  if (ENV_CONFIG.FEATURES.LOG_API_CALLS) {
-    console.log(`[API] ${config.method.toUpperCase()} ${config.url}`);
-  }
-  
   return config;
 });
 
-// Response interceptor - handle auth errors
+// Response interceptor - handle auth errors & timeouts
 api.interceptors.response.use(
-  (res) => {
-    if (ENV_CONFIG.FEATURES.LOG_API_CALLS) {
-      console.log(`[API] Response: ${res.status} ${res.config.url}`);
-    }
-    return res;
-  },
+  (res) => res,
   (err) => {
     // Handle 401 Unauthorized - redirect to login
     if (err.response?.status === 401 && localStorage.getItem('token')) {
@@ -44,9 +44,14 @@ api.interceptors.response.use(
       window.location.href = '/login';
     }
     
-    // Log errors in debug mode
-    if (ENV_CONFIG.FEATURES.LOG_API_CALLS) {
-      console.error(`[API Error] ${err.config?.method?.toUpperCase()} ${err.config?.url}`, err.message);
+    // Handle timeout errors with better message
+    if (err.code === 'ECONNABORTED') {
+      err.message = 'Request timeout. Server may be starting up. Please try again.';
+    }
+    
+    // Handle 503 Service Unavailable (Render cold start)
+    if (err.response?.status === 503) {
+      err.message = 'Server is waking up. Please try again in a few seconds.';
     }
     
     return Promise.reject(err);

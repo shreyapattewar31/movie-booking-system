@@ -11,6 +11,8 @@
   --gold: #3AAFA9;
   --star: #fbbf24;
   --radius: 8px;
+  --skeleton-bg: #1b2230;
+  --skeleton-shimmer: rgba(255, 255, 255, 0.1);
 }
 
 * { box-sizing: border-box; }
@@ -36,6 +38,155 @@ h3 { margin: 0 0 4px; font-weight: 600; }
 
 .muted { color: var(--muted); }
 .small { font-size: 0.82rem; }
+
+/* ===== SKELETON LOADERS ===== */
+@keyframes skeleton-shimmer {
+  0% { background-position: -1000px 0; }
+  100% { background-position: 1000px 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--skeleton-bg) 0%, var(--skeleton-shimmer) 50%, var(--skeleton-bg) 100%);
+  background-size: 1000px 100%;
+  animation: skeleton-shimmer 2s infinite;
+  border-radius: var(--radius);
+}
+
+.skeleton-poster {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-image {
+  width: 100%;
+  aspect-ratio: 2/3;
+  border-radius: var(--radius);
+}
+
+.skeleton-title {
+  height: 16px;
+  width: 90%;
+  border-radius: 4px;
+}
+
+.skeleton-subtitle {
+  height: 12px;
+  width: 70%;
+  border-radius: 4px;
+}
+
+.skeleton-card {
+  padding: 16px;
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-header {
+  height: 24px;
+  width: 60%;
+  border-radius: 4px;
+}
+
+.skeleton-line {
+  height: 12px;
+  width: 100%;
+  border-radius: 4px;
+}
+
+.skeleton-line.short {
+  width: 60%;
+}
+
+.skeleton-button {
+  height: 40px;
+  width: 100%;
+  border-radius: var(--radius);
+}
+
+.skeleton-row {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.skeleton-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.skeleton-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px;
+}
+
+.skeleton-movie-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.skeleton-banner {
+  width: 100%;
+  height: 300px;
+  border-radius: var(--radius);
+}
+
+.skeleton-showtimes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.skeleton-showtime-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.skeleton-time {
+  width: 60px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+.skeleton-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.skeleton-button {
+  width: 80px;
+  height: 36px;
+}
+
+.image-with-fallback {
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.image-with-fallback.loading {
+  background: var(--skeleton-bg);
+  opacity: 0.8;
+}
+
+.image-with-fallback.error {
+  opacity: 0.7;
+}
 
 /* Navbar */
 .navbar {
@@ -798,6 +949,61 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   gap: 14px;
   margin-bottom: 14px;
 }
+
+/* Phase 2: Seat Selection Layout */
+.seat-selection-layout {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.seat-matrix-col {
+  min-width: 0;
+}
+
+.seat-summary-col {
+  min-width: 0;
+}
+
+@media (max-width: 1200px) {
+  .seat-selection-layout {
+    grid-template-columns: 1fr 280px;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .seat-selection-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .seat-summary-col {
+    display: none;
+  }
+}
+
+/* Primary button variant for booking */
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Buttons with right icon */
+.btn svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
 .chart-card {
   background: var(--surface);
   border: 1px solid var(--border);
