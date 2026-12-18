@@ -11,6 +11,7 @@ import TheatresPage from './pages/TheatresPage';
 import WishlistPage from './pages/WishlistPage';
 import Blogs from './pages/Blogs';
 import BlogDetail from './pages/BlogDetail';
+import KeywordIndexPage from './pages/KeywordIndexPage';
 import KeywordPage from './pages/KeywordPage';
 import Profile from './pages/Profile';
 import SeatSelection from './pages/SeatSelection';
@@ -37,7 +38,8 @@ export default function App() {
             <Route path="/movies/:id" element={<MovieDetail />} />
             <Route path="/theatres" element={<TheatresPage />} />
             <Route path="/movies-in/:city" element={<SeoLanding />} />
-            <Route path="/keyword/:keyword" element={<KeywordPage />} />
+            <Route path="/keywords" element={<KeywordIndexPage />} />
+            <Route path="/keywords/:slug" element={<KeywordPage />} />
             <Route path="/blogs" element={<Blogs />} />
             <Route path="/blogs/:slug" element={<BlogDetail />} />
             <Route path="/profile/:id" element={<Profile />} />

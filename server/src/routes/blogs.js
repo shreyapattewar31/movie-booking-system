@@ -5,6 +5,31 @@ import { asyncHandler } from '../middleware/error.js';
 
 const router = Router();
 
+// GET /api/blogs/keywords — public: list all unique tags/keywords with counts
+// This must come BEFORE /:slug to avoid route collision
+router.get(
+  '/keywords',
+  asyncHandler(async (req, res) => {
+    const tags = await Blog.aggregate([
+      { $match: { published: true } },
+      { $unwind: '$tags' },
+      { $group: { _id: { $toLower: '$tags' }, count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $project: { keyword: '$_id', count: 1, _id: 0 } },
+    ]);
+    res.json({ keywords: tags });
+  })
+);
+
+// GET /api/blogs/search/categories — public: list all categories
+router.get(
+  '/search/categories',
+  asyncHandler(async (req, res) => {
+    const categories = await Blog.distinct('category', { published: true });
+    res.json({ categories });
+  })
+);
+
 // GET /api/blogs — public: list all published blogs with pagination & filters
 router.get(
   '/',
@@ -158,6 +183,21 @@ router.get(
   asyncHandler(async (req, res) => {
     const categories = await Blog.distinct('category', { published: true });
     res.json({ categories });
+  })
+);
+
+// GET /api/blogs/keywords — public: list all unique tags/keywords with counts
+router.get(
+  '/keywords',
+  asyncHandler(async (req, res) => {
+    const tags = await Blog.aggregate([
+      { $match: { published: true } },
+      { $unwind: '$tags' },
+      { $group: { _id: { $toLower: '$tags' }, count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $project: { keyword: '$_id', count: 1, _id: 0 } },
+    ]);
+    res.json({ keywords: tags });
   })
 );
 

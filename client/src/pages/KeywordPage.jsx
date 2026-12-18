@@ -4,11 +4,11 @@ import api, { apiError } from '../api';
 import { Empty, ErrorMsg, Loader } from '../components/Feedback';
 
 export default function KeywordPage() {
-  const { keyword } = useParams();
-  const kw = decodeURIComponent(keyword || '').toLowerCase();
+  const { slug } = useParams();
+  const kw = decodeURIComponent(slug || '').toLowerCase();
   const [movies, setMovies] = useState([]);
   const [blogs, setBlogs] = useState([]);
-  const [allKeywords, setAllKeywords] = useState([]);
+  const [relatedKeywords, setRelatedKeywords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -18,12 +18,14 @@ export default function KeywordPage() {
     Promise.all([
       api.get('/movies', { params: { keyword: kw } }),
       api.get('/blogs', { params: { tag: kw } }),
-      api.get('/movies/keywords'),
+      api.get('/blogs/keywords'),
     ])
       .then(([moviesRes, blogsRes, kwRes]) => {
         setMovies(moviesRes.data.movies || []);
         setBlogs(blogsRes.data.blogs || []);
-        setAllKeywords(kwRes.data.keywords || []);
+        // Show related keywords (excluding current)
+        const related = (kwRes.data.keywords || []).filter((k) => k.keyword !== kw).slice(0, 15);
+        setRelatedKeywords(related);
       })
       .catch((err) => setError(apiError(err)))
       .finally(() => setLoading(false));
@@ -33,18 +35,33 @@ export default function KeywordPage() {
     <section className="page">
       <div className="page-head">
         <div>
-          <h1>“{kw}” movies & blogs</h1>
-          <p className="muted">Everything tagged with this keyword.</p>
+          <Link to="/keywords" className="small" style={{ display: 'inline-block', marginBottom: 8 }}>
+            ← All keywords
+          </Link>
+          <h1>"{kw}" in movies & blogs</h1>
+          <p className="muted">
+            {movies.length} movie{movies.length !== 1 ? 's' : ''} · {blogs.length} blog
+            {blogs.length !== 1 ? 's' : ''}
+          </p>
         </div>
       </div>
 
-      <div className="chip-row">
-        {allKeywords.slice(0, 24).map((k) => (
-          <Link key={k.keyword} to={`/keyword/${encodeURIComponent(k.keyword)}`} className={`chip ${k.keyword === kw ? 'chip-active' : ''}`}>
-            #{k.keyword} ({k.count})
-          </Link>
-        ))}
-      </div>
+      {relatedKeywords.length > 0 && (
+        <div style={{ marginBottom: 24 }}>
+          <span className="ticket-label">Related keywords</span>
+          <div className="chip-row">
+            {relatedKeywords.map((k) => (
+              <Link
+                key={k.keyword}
+                to={`/keywords/${encodeURIComponent(k.keyword)}`}
+                className="chip"
+              >
+                #{k.keyword} <span className="muted small">({k.count})</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {error && <ErrorMsg message={error} />}
       {loading ? (

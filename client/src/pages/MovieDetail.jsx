@@ -29,6 +29,7 @@ export default function MovieDetail() {
   const [ratingError, setRatingError] = useState('');
   const [ratingMessage, setRatingMessage] = useState('');
   const [related, setRelated] = useState([]);
+  const [selectedDate, setSelectedDate] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -37,6 +38,9 @@ export default function MovieDetail() {
       const { data } = await api.get(`/movies/${id}`);
       setMovie(data.movie);
       setShows(data.shows);
+      if (data.shows.length > 0) {
+        setSelectedDate(data.shows[0].date);
+      }
       const genreToken = String(data.movie.genre || '').split('/')[0].trim().toLowerCase();
       if (genreToken) {
         api
@@ -79,31 +83,55 @@ export default function MovieDetail() {
   if (error) return <ErrorMsg message={error} onRetry={load} />;
   if (!movie) return null;
 
-  const byDate = shows.reduce((acc, s) => {
-    (acc[s.date] = acc[s.date] || []).push(s);
+  // Filter shows by selected date
+  const filteredShows = selectedDate ? shows.filter((s) => s.date === selectedDate) : shows;
+  const availableDates = [...new Set(shows.map((s) => s.date))];
+
+  const byTheatre = filteredShows.reduce((acc, s) => {
+    const theatreId = s.theatre?._id || 'unknown';
+    (acc[theatreId] = acc[theatreId] || []).push(s);
     return acc;
   }, {});
 
   return (
     <section>
-      <div className="movie-detail">
-        <Poster movie={movie} large />
-        <div className="movie-detail-info">
-          <div className="movie-detail-title-row">
-            <h1>{movie.title}</h1>
-            <WishlistButton movieId={movie._id} variant="full" />
+      {/* Hero Backdrop */}
+      <div
+        style={{
+          backgroundImage: movie.posterUrl ? `linear-gradient(135deg, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.8) 100%), url(${movie.posterUrl})` : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundAttachment: 'fixed',
+          padding: '40px 0',
+          marginBottom: '40px',
+          borderRadius: '12px',
+        }}
+      >
+        <div className="container" style={{ display: 'flex', gap: '32px', alignItems: 'flex-end' }}>
+          <div style={{ flex: '0 0 auto', display: 'none' }}>
+            <Poster movie={movie} large />
           </div>
-          <p className="chips">
-            <span className="chip">{movie.genre}</span>
-            <span className="chip">{movie.language}</span>
-            <span className="chip">{movie.duration} min</span>
-            <span className="chip chip-rating">
-              {movie.ratingCount > 0
-                ? `★ ${movie.averageRating}/10 (${movie.ratingCount} rating${movie.ratingCount === 1 ? '' : 's'})`
-                : '★ No ratings yet'}
-            </span>
-          </p>
+          <div style={{ flex: 1, color: 'white' }}>
+            <div className="movie-detail-title-row" style={{ alignItems: 'center' }}>
+              <h1 style={{ color: 'white', marginBottom: '12px' }}>{movie.title}</h1>
+              <WishlistButton movieId={movie._id} variant="full" />
+            </div>
+            <p className="chips">
+              <span className="chip" style={{ backgroundColor: 'rgba(255,255,255,0.2)', color: 'white' }}>{movie.genre}</span>
+              <span className="chip" style={{ backgroundColor: 'rgba(255,255,255,0.2)', color: 'white' }}>{movie.language}</span>
+              <span className="chip" style={{ backgroundColor: 'rgba(255,255,255,0.2)', color: 'white' }}>{movie.duration} min</span>
+              {movie.ratingCount > 0 && (
+                <span className="chip chip-rating" style={{ backgroundColor: 'rgba(255, 215, 0, 0.3)', color: '#ffd700' }}>
+                  ★ {movie.averageRating}/10 ({movie.ratingCount} rating{movie.ratingCount === 1 ? '' : 's'})
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
 
+      <div className="movie-detail" style={{ marginBottom: '40px' }}>
+        <div style={{ flex: 1 }}>
           <h3 className="about-heading">About the movie</h3>
           <p className="description">{movie.description}</p>
 
@@ -118,102 +146,113 @@ export default function MovieDetail() {
               ]
                 .filter(Boolean)
                 .map((kw) => (
-                  <Link key={kw} to={`/keyword/${encodeURIComponent(String(kw).trim().toLowerCase())}`} className="chip chip-link">
+                  <Link key={kw} to={`/keywords/${encodeURIComponent(String(kw).trim().toLowerCase())}`} className="chip chip-link">
                     #{String(kw).trim().toLowerCase()}
                   </Link>
                 ))}
             </p>
           )}
-
-          <div className="rating-box">
-            <div className="rating-box-head">
-              <strong>Rate this movie (1–10)</strong>
-              {user ? (
-                <span className="muted small">
-                  {ratingSaving
-                    ? 'Saving…'
-                    : movie.userRating
-                      ? `Your rating: ${movie.userRating}/10`
-                      : 'Select a score'}
-                  {ratingMessage && !ratingSaving && ` · ${ratingMessage}`}
-                </span>
-              ) : (
-                <Link className="small" to="/login" state={{ from: location.pathname }}>
-                  Log in to rate
-                </Link>
-              )}
-            </div>
-            <div className="rating-scale">
-              {RATING_SCORES.map((score) => (
-                <button
-                  key={score}
-                  type="button"
-                  disabled={!user || ratingSaving}
-                  className={`rating-pill ${movie.userRating === score ? 'selected' : ''}`}
-                  onClick={() => submitRating(score)}
-                  title={user ? `Rate ${score} out of 10` : 'Log in to rate this movie'}
-                >
-                  {score}
-                </button>
-              ))}
-            </div>
-            {ratingError && <span className="field-error">{ratingError}</span>}
-          </div>
         </div>
       </div>
 
-      <h2 className="section-title">Shows</h2>
-      {shows.length === 0 && <Empty message="No shows scheduled for this movie yet." />}
-      {Object.entries(byDate).map(([date, dayShows]) => (
-        <div key={date} className="show-day">
-          <h3>{formatDate(date)}</h3>
-          <div className="show-list">
-            {dayShows.map((s) => {
-              const available = s.totalSeats - s.bookedSeats.length;
-              const soldOut = available <= 0;
-              const ended = new Date(`${s.date}T${s.time}`).getTime() <= Date.now();
-              const fillingFast = !soldOut && !ended && available / s.totalSeats <= 0.3;
-              return (
-                <div key={s._id} className="show-item">
-                  <div>
-                    <div className="show-item-head">
-                      <strong>{formatTime(s.time)}</strong>
-                      <span className="muted"> · {s.screen}</span>
-                      {ended ? (
-                        <span className="badge badge-danger">Show Ended</span>
-                      ) : soldOut ? (
-                        <span className="badge badge-danger">Sold Out</span>
-                      ) : fillingFast ? (
-                        <span className="badge badge-warning">Filling Fast</span>
-                      ) : (
-                        <span className="badge badge-success">Available</span>
-                      )}
-                    </div>
-                    <div className="muted small">
-                      {[s.theatre?.name, s.theatre?.city || s.city].filter(Boolean).join(' · ')}
-                      {(s.theatre?.name || s.city) ? ' · ' : ''}
-                      from ₹{s.pricing?.silver} per seat · {Math.max(0, available)} of {s.totalSeats} seats available
-                    </div>
-                  </div>
-                  {ended ? (
-                    <button className="btn btn-outline btn-sm" disabled>
-                      Booking closed
-                    </button>
-                  ) : soldOut ? (
-                    <button className="btn btn-outline btn-sm" disabled>
-                      Sold out
-                    </button>
-                  ) : (
-                    <Link className="btn btn-sm" to={`/shows/${s._id}/book`}>
-                      Book seats
-                    </Link>
-                  )}
-                </div>
-              );
-            })}
+      <div className="rating-box" style={{ marginBottom: '40px' }}>
+        <div className="rating-box-head">
+          <strong>Rate this movie (1–10)</strong>
+          {user ? (
+            <span className="muted small">
+              {ratingSaving
+                ? 'Saving…'
+                : movie.userRating
+                  ? `Your rating: ${movie.userRating}/10`
+                  : 'Select a score'}
+              {ratingMessage && !ratingSaving && ` · ${ratingMessage}`}
+            </span>
+          ) : (
+            <Link className="small" to="/login" state={{ from: location.pathname }}>
+              Log in to rate
+            </Link>
+          )}
+        </div>
+        <div className="rating-scale">
+          {RATING_SCORES.map((score) => (
+            <button
+              key={score}
+              type="button"
+              disabled={!user || ratingSaving}
+              className={`rating-pill ${movie.userRating === score ? 'selected' : ''}`}
+              onClick={() => submitRating(score)}
+              title={user ? `Rate ${score} out of 10` : 'Log in to rate this movie'}
+            >
+              {score}
+            </button>
+          ))}
+        </div>
+        {ratingError && <span className="field-error">{ratingError}</span>}
+      </div>
+
+      {/* Date Selector */}
+      {availableDates.length > 0 && (
+        <div style={{ marginBottom: '32px' }}>
+          <h2 className="section-title">Select Show Date</h2>
+          <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px' }}>
+            {availableDates.map((date) => (
+              <button
+                key={date}
+                type="button"
+                onClick={() => setSelectedDate(date)}
+                className={`btn ${selectedDate === date ? 'btn-primary' : 'btn-outline'} btn-sm`}
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                {formatDate(date)}
+              </button>
+            ))}
           </div>
         </div>
-      ))}
+      )}
+
+      <h2 className="section-title">Showtimes & Theatres</h2>
+      {filteredShows.length === 0 && <Empty message="No shows scheduled for this movie yet." />}
+      {Object.entries(byTheatre).map(([theatreId, dayShows]) => {
+        const theatreName = dayShows[0]?.theatre?.name || 'Theatre';
+        const theatreCity = dayShows[0]?.theatre?.city || dayShows[0]?.city || '';
+        return (
+          <div key={theatreId} style={{ marginBottom: '24px', borderRadius: '8px', border: '1px solid #e0e0e0', padding: '16px' }}>
+            <div style={{ marginBottom: '12px' }}>
+              <strong style={{ fontSize: '16px' }}>{theatreName}</strong>
+              <p className="muted small">{theatreCity}</p>
+            </div>
+            <div className="show-list" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '12px' }}>
+              {dayShows.map((s) => {
+                const available = s.totalSeats - s.bookedSeats.length;
+                const soldOut = available <= 0;
+                const ended = new Date(`${s.date}T${s.time}`).getTime() <= Date.now();
+                const fillingFast = !soldOut && !ended && available / s.totalSeats <= 0.3;
+                return (
+                  <div key={s._id}>
+                    {ended ? (
+                      <button className="btn btn-outline btn-sm" disabled style={{ width: '100%' }}>
+                        {formatTime(s.time)} · Ended
+                      </button>
+                    ) : soldOut ? (
+                      <button className="btn btn-outline btn-sm" disabled style={{ width: '100%' }}>
+                        {formatTime(s.time)} · Sold Out
+                      </button>
+                    ) : (
+                      <Link className="btn btn-sm" to={`/shows/${s._id}/book`} style={{ width: '100%', textAlign: 'center' }}>
+                        {formatTime(s.time)}
+                        {fillingFast && <span style={{ display: 'block', fontSize: '11px' }}>Filling Fast</span>}
+                      </Link>
+                    )}
+                    <p className="muted small" style={{ marginTop: '4px', textAlign: 'center', fontSize: '11px' }}>
+                      ₹{s.pricing?.silver} · {Math.max(0, available)}/{s.totalSeats}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
 
       {related.length > 0 && (
         <>

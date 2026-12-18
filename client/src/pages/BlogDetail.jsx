@@ -58,7 +58,7 @@ export default function BlogDetail() {
       {blog.tags?.length > 0 && (
         <div className="chip-row" style={{ marginTop: 24 }}>
           {blog.tags.map((tag) => (
-            <Link key={tag} to={`/keyword/${encodeURIComponent(tag.toLowerCase())}`} className="chip chip-link">
+            <Link key={tag} to={`/keywords/${encodeURIComponent(tag.toLowerCase())}`} className="chip chip-link">
               #{tag}
             </Link>
           ))}

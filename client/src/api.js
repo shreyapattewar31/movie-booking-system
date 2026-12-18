@@ -10,9 +10,9 @@ const getApiBaseUrl = () => {
     return 'http://localhost:5000/api';
   }
   
-  // Production
-  console.log('[ENV] Production mode detected, API: https://cine-movie-booking-system.vercel.app/api');
-  return 'https://cine-movie-booking-system.vercel.app/api';
+  // Production: Render.com backend
+  console.log('[ENV] Production mode detected, API: https://movie-booking-system-p38f.onrender.com/api');
+  return 'https://movie-booking-system-p38f.onrender.com/api';
 };
 
 // Create axios instance with auto-detected API URL

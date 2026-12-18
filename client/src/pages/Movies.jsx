@@ -45,6 +45,7 @@ export const Poster = ({ movie, large }) => {
       src={movie.posterUrl}
       alt={movie.title}
       onError={() => setImgError(true)}
+      style={{ display: 'block', width: '100%', height: 'auto' }}
     />
   ) : (
     <div className={large ? 'poster poster-lg poster-fallback' : 'poster poster-fallback'}>
@@ -448,18 +449,28 @@ export default function Movies() {
         {movies.map((m) => (
           <div key={m._id} style={{ position: 'relative' }}>
             <Link to={`/movies/${m._id}`} className="movie-card">
-              <Poster movie={m} />
+              <div style={{ position: 'relative', aspectRatio: '2/3', overflow: 'hidden', borderRadius: '8px', backgroundColor: '#f0f0f0' }}>
+                <Poster movie={m} />
+                {m.ratingCount > 0 && (
+                  <div style={{
+                    position: 'absolute',
+                    bottom: '8px',
+                    left: '8px',
+                    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                    color: '#ffd700',
+                    padding: '4px 8px',
+                    borderRadius: '4px',
+                    fontSize: '12px',
+                    fontWeight: '600',
+                  }}>
+                    ★ {m.averageRating}/10
+                  </div>
+                )}
+              </div>
               <div className="movie-card-body">
-                <h3>{m.title}</h3>
-                <p className="muted">
-                  {m.genre} · {m.language}
-                </p>
-                <div className="movie-card-meta">
-                  <span className="muted small">{m.duration} min</span>
-                  {m.ratingCount > 0 && (
-                    <span className="movie-card-rating">★ {m.averageRating}/10</span>
-                  )}
-                </div>
+                <h3 style={{ marginBottom: '4px', fontSize: '14px', fontWeight: '600' }}>{m.title}</h3>
+                <p className="muted small" style={{ marginBottom: '8px' }}>{m.genre}</p>
+                <p className="muted small">{m.duration} min · {m.language}</p>
               </div>
             </Link>
             <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
