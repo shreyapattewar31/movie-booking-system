@@ -60,6 +60,15 @@ const movieSchema = new mongoose.Schema(
         },
       },
     ],
+    interestedUsers: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: 'User',
+      default: [],
+    },
+    interestedCount: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );
@@ -74,13 +83,19 @@ export const formatMovie = (movieDoc, userId = null) => {
   const userEntry = userId
     ? ratings.find((r) => String(r.user) === String(userId))
     : null;
+  const userInterested = userId
+    ? (obj.interestedUsers || []).some((id) => String(id) === String(userId))
+    : false;
 
   delete obj.ratings;
+  delete obj.interestedUsers;
   return {
     ...obj,
     averageRating,
     ratingCount,
     userRating: userEntry ? userEntry.score : null,
+    interestedCount: obj.interestedCount || 0,
+    userInterested,
   };
 };
 

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { useLocationContext } from '../context/LocationContext';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
 import WishlistButton from '../components/WishlistButton';
+import HeroCarousel from '../components/HeroCarousel';
 import Pagination from '../components/Pagination';
 
 const LANGUAGES = [
@@ -169,6 +170,11 @@ export default function Movies() {
           }}
         />
       </div>
+
+      {/* Hero Carousel */}
+      {!hasFilters && movies.length > 0 && (
+        <HeroCarousel movies={movies.slice(0, 5)} />
+      )}
 
       <div className="filter-bar" ref={filterBarRef}>
         <div className="filter-dropdown">

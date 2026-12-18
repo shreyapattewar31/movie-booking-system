@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
 import MovieReviews from '../components/MovieReviews';
 import WishlistButton from '../components/WishlistButton';
+import InterestedButton from '../components/InterestedButton';
+import RatingModal from '../components/RatingModal';
+import TopReviews from '../components/TopReviews';
 import { Poster } from './Movies';
 import { formatTime } from '../format';
 
@@ -20,6 +23,7 @@ const RATING_SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 export default function MovieDetail() {
   const { id } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [movie, setMovie] = useState(null);
   const [shows, setShows] = useState([]);
@@ -30,6 +34,8 @@ export default function MovieDetail() {
   const [ratingMessage, setRatingMessage] = useState('');
   const [related, setRelated] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
+  const [showRatingModal, setShowRatingModal] = useState(false);
+  const [reviewsRefresh, setReviewsRefresh] = useState(0);
 
   const load = async () => {
     setLoading(true);
@@ -155,6 +161,37 @@ export default function MovieDetail() {
         </div>
       </div>
 
+      {/* Interest & New Rating Modal Section */}
+      <div style={{ marginBottom: '40px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <InterestedButton
+          movieId={movie._id}
+          initialInterested={movie.userInterested}
+          initialCount={movie.interestedCount}
+          onAuthRequired={() => navigate('/login', { state: { from: location.pathname } })}
+        />
+        <button
+          className="btn btn-primary"
+          onClick={() => setShowRatingModal(true)}
+          title={user ? 'Rate & Review this movie' : 'Log in to rate & review'}
+          disabled={!user}
+        >
+          Rate now
+        </button>
+      </div>
+
+      {/* Rating Modal */}
+      {showRatingModal && (
+        <RatingModal
+          movieId={movie._id}
+          onClose={() => setShowRatingModal(false)}
+          onSubmitSuccess={() => {
+            setReviewsRefresh(r => r + 1);
+            // Reload movie to get updated data
+            load();
+          }}
+        />
+      )}
+
       <div className="rating-box" style={{ marginBottom: '40px' }}>
         <div className="rating-box-head">
           <strong>Rate this movie (1–10)</strong>
@@ -189,6 +226,9 @@ export default function MovieDetail() {
         </div>
         {ratingError && <span className="field-error">{ratingError}</span>}
       </div>
+
+      {/* Top Reviews & Trending Hashtags */}
+      <TopReviews movieId={movie._id} key={reviewsRefresh} />
 
       {/* Date Selector */}
       {availableDates.length > 0 && (

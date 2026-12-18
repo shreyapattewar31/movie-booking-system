@@ -7,6 +7,31 @@ import { asyncHandler } from '../middleware/error.js';
 
 const router = Router();
 
+// GET /api/reviews/movie/:movieId/trending-hashtags — Get trending hashtags for a movie
+router.get(
+  '/movie/:movieId/trending-hashtags',
+  asyncHandler(async (req, res) => {
+    const reviews = await Review.find({ movie: req.params.movieId }).select('hashtags');
+    
+    const hashtagCounts = new Map();
+    for (const review of reviews) {
+      for (const tag of (review.hashtags || [])) {
+        const cleanTag = String(tag).trim().toLowerCase();
+        if (cleanTag) {
+          hashtagCounts.set(cleanTag, (hashtagCounts.get(cleanTag) || 0) + 1);
+        }
+      }
+    }
+
+    const trendingHashtags = Array.from(hashtagCounts.entries())
+      .map(([hashtag, count]) => ({ hashtag, count }))
+      .sort((a, b) => b.count - a.count || a.hashtag.localeCompare(b.hashtag))
+      .slice(0, 10); // Top 10
+
+    res.json({ trendingHashtags });
+  })
+);
+
 // GET /api/reviews/:movieId — Get all reviews for a movie (with pagination)
 router.get(
   '/:movieId',
@@ -47,7 +72,7 @@ router.post(
   '/',
   protect,
   asyncHandler(async (req, res) => {
-    const { movieId, rating, title, comment, spoilerAlert } = req.body;
+    const { movieId, rating, title, comment, hashtags, spoilerAlert } = req.body;
 
     if (!movieId || !rating) {
       return res.status(400).json({ message: 'Movie ID and rating are required.' });
@@ -73,6 +98,7 @@ router.post(
         rating,
         title,
         comment,
+        hashtags: Array.isArray(hashtags) ? hashtags.filter(h => h && String(h).trim()) : [],
         spoilerAlert: Boolean(spoilerAlert),
         verified,
       },

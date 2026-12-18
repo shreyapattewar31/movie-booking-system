@@ -1,0 +1,287 @@
+/* Top Reviews Section */
+
+.top-reviews {
+  margin-top: 40px;
+  padding: 20px 0;
+}
+
+.top-reviews-section {
+  margin-bottom: 40px;
+}
+
+.top-reviews-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0 0 20px 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Trending Hashtags */
+.trending-hashtags {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.trending-hashtag-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background-color: rgba(26, 188, 156, 0.15);
+  border: 1px solid rgba(26, 188, 156, 0.3);
+  border-radius: 20px;
+  color: #1abc9c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hashtag-text {
+  display: block;
+}
+
+.hashtag-count {
+  display: inline-block;
+  min-width: 24px;
+  text-align: center;
+  padding: 2px 6px;
+  background-color: rgba(26, 188, 156, 0.3);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Reviews List */
+.reviews-list {
+  display: grid;
+  gap: 16px;
+}
+
+.review-card {
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 16px;
+  transition: all 0.3s ease;
+}
+
+.review-card:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+/* Review Header */
+.review-header {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.review-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  background: linear-gradient(135deg, #1abc9c, #16a085);
+  border-radius: 50%;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.review-meta {
+  flex: 1;
+}
+
+.review-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+
+.review-rating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.review-stars {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.review-stars svg {
+  color: #666;
+  transition: color 0.2s ease;
+}
+
+.review-stars svg.filled {
+  color: #ffd700;
+  fill: #ffd700;
+}
+
+.review-score {
+  color: #a5a5a5;
+  font-weight: 600;
+}
+
+/* Review Hashtags */
+.review-hashtags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.review-hashtag {
+  display: inline-block;
+  padding: 4px 10px;
+  background-color: rgba(248, 68, 100, 0.15);
+  color: #f84464;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+}
+
+/* Review Comment */
+.review-comment {
+  font-size: 13px;
+  color: #e0e0e0;
+  line-height: 1.6;
+  margin: 0 0 12px 0;
+}
+
+/* Review Footer */
+.review-footer {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: #666;
+}
+
+.review-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #1abc9c;
+  font-weight: 600;
+}
+
+.review-spoiler-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #f84464;
+  font-weight: 600;
+}
+
+/* Empty State */
+.top-reviews-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: #666;
+  font-size: 14px;
+  background-color: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+}
+
+.top-reviews-empty p {
+  margin: 0;
+}
+
+.top-reviews-loading {
+  padding: 40px 20px;
+  text-align: center;
+  color: #666;
+  font-size: 14px;
+}
+
+.top-reviews-error {
+  padding: 16px;
+  background-color: rgba(255, 59, 48, 0.1);
+  border-left: 3px solid #ff3b30;
+  color: #ff9999;
+  font-size: 13px;
+  border-radius: 4px;
+  margin-top: 20px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .trending-hashtags {
+    gap: 8px;
+  }
+
+  .trending-hashtag-pill {
+    font-size: 12px;
+    padding: 6px 12px;
+  }
+
+  .review-card {
+    padding: 12px;
+  }
+
+  .review-header {
+    gap: 10px;
+  }
+
+  .review-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+
+  .review-name {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 480px) {
+  .top-reviews {
+    margin-top: 24px;
+  }
+
+  .trending-hashtags {
+    gap: 6px;
+  }
+
+  .trending-hashtag-pill {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+
+  .reviews-list {
+    gap: 12px;
+  }
+
+  .review-card {
+    padding: 10px;
+  }
+
+  .review-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .review-name {
+    font-size: 12px;
+  }
+
+  .review-rating {
+    font-size: 11px;
+  }
+
+  .review-comment {
+    font-size: 12px;
+  }
+}

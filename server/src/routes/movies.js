@@ -206,6 +206,37 @@ router.post(
   })
 );
 
+// POST /api/movies/:id/interested — Toggle interest in a movie (authenticated)
+router.post(
+  '/:id/interested',
+  protect,
+  asyncHandler(async (req, res) => {
+    const movie = await Movie.findById(req.params.id);
+    if (!movie) return res.status(404).json({ message: 'Movie not found.' });
+
+    const userId = req.user._id;
+    const userIndex = movie.interestedUsers.findIndex((id) => String(id) === String(userId));
+
+    if (userIndex > -1) {
+      // Remove interest
+      movie.interestedUsers.splice(userIndex, 1);
+      movie.interestedCount = Math.max(0, movie.interestedCount - 1);
+    } else {
+      // Add interest
+      movie.interestedUsers.push(userId);
+      movie.interestedCount = (movie.interestedCount || 0) + 1;
+    }
+
+    await movie.save();
+
+    res.json({
+      interested: userIndex === -1, // If was not interested before, now they are
+      interestedCount: movie.interestedCount,
+      movie: formatMovie(movie, userId),
+    });
+  })
+);
+
 // POST /api/movies — admin only
 router.post(
   '/',

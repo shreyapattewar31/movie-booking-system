@@ -28,6 +28,10 @@ const reviewSchema = new mongoose.Schema(
       trim: true,
       maxlength: 1000,
     },
+    hashtags: {
+      type: [String],
+      default: [],
+    },
     helpful: {
       type: Number,
       default: 0,
