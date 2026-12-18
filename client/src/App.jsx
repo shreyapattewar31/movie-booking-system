@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { LocationProvider } from './context/LocationContext';
 import Navbar from './components/Navbar';
+import Footer from './components/Footer';
 import { RequireAuth, RequireAdmin } from './components/RouteGuards';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -152,6 +153,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
+        <Footer />
       </LocationProvider>
     </HelmetProvider>
   );
