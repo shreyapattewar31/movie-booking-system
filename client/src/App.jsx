@@ -27,6 +27,7 @@ import AdminBookings from './pages/admin/AdminBookings';
 import AdminBlogs from './pages/admin/AdminBlogs';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import PersonProfile from './pages/PersonProfile';
 
 export default function App() {
   return (
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="/movies-in/:city" element={<SeoLanding />} />
             <Route path="/keywords" element={<KeywordIndexPage />} />
             <Route path="/keywords/:slug" element={<KeywordPage />} />
+            <Route path="/person/:slug" element={<PersonProfile />} />
             <Route path="/blogs" element={<Blogs />} />
             <Route path="/blogs/:slug" element={<BlogDetail />} />
             <Route path="/profile/:id" element={<Profile />} />

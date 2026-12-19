@@ -69,6 +69,31 @@ const movieSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    cast: [
+      {
+        personId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'Person',
+        },
+        name: String,
+        slug: String,
+        role: String,
+        characterOrCredit: String,
+        photoUrl: String,
+      },
+    ],
+    crew: [
+      {
+        personId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'Person',
+        },
+        name: String,
+        slug: String,
+        roles: [String],
+        photoUrl: String,
+      },
+    ],
   },
   { timestamps: true }
 );

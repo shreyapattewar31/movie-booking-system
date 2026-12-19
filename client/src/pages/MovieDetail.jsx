@@ -3,12 +3,12 @@ import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Loader, ErrorMsg, Empty } from '../components/Feedback';
-import MovieReviews from '../components/MovieReviews';
 import WishlistButton from '../components/WishlistButton';
 import InterestedButton from '../components/InterestedButton';
 import RatingModal from '../components/RatingModal';
 import TopReviews from '../components/TopReviews';
 import { Poster } from './Movies';
+import CastCrewCarousel from '../components/CastCrewCarousel';
 import { formatTime } from '../format';
 
 const formatDate = (d) =>
@@ -17,8 +17,6 @@ const formatDate = (d) =>
     day: 'numeric',
     month: 'short',
   });
-
-const RATING_SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export default function MovieDetail() {
   const { id } = useParams();
@@ -29,9 +27,6 @@ export default function MovieDetail() {
   const [shows, setShows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [ratingSaving, setRatingSaving] = useState(false);
-  const [ratingError, setRatingError] = useState('');
-  const [ratingMessage, setRatingMessage] = useState('');
   const [related, setRelated] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
   const [showRatingModal, setShowRatingModal] = useState(false);
@@ -65,25 +60,7 @@ export default function MovieDetail() {
 
   useEffect(() => {
     load();
-    setRatingError('');
-    setRatingMessage('');
   }, [id]);
-
-  const submitRating = async (score) => {
-    if (!user) return;
-    setRatingSaving(true);
-    setRatingError('');
-    setRatingMessage('');
-    try {
-      const { data } = await api.post(`/movies/${id}/rate`, { score });
-      setMovie(data.movie);
-      setRatingMessage(`Rated ${score}/10`);
-    } catch (err) {
-      setRatingError(apiError(err));
-    } finally {
-      setRatingSaving(false);
-    }
-  };
 
   if (loading) return <Loader label="Loading movie…" />;
   if (error) return <ErrorMsg message={error} onRetry={load} />;
@@ -192,43 +169,18 @@ export default function MovieDetail() {
         />
       )}
 
-      <div className="rating-box" style={{ marginBottom: '40px' }}>
-        <div className="rating-box-head">
-          <strong>Rate this movie (1–10)</strong>
-          {user ? (
-            <span className="muted small">
-              {ratingSaving
-                ? 'Saving…'
-                : movie.userRating
-                  ? `Your rating: ${movie.userRating}/10`
-                  : 'Select a score'}
-              {ratingMessage && !ratingSaving && ` · ${ratingMessage}`}
-            </span>
-          ) : (
-            <Link className="small" to="/login" state={{ from: location.pathname }}>
-              Log in to rate
-            </Link>
-          )}
-        </div>
-        <div className="rating-scale">
-          {RATING_SCORES.map((score) => (
-            <button
-              key={score}
-              type="button"
-              disabled={!user || ratingSaving}
-              className={`rating-pill ${movie.userRating === score ? 'selected' : ''}`}
-              onClick={() => submitRating(score)}
-              title={user ? `Rate ${score} out of 10` : 'Log in to rate this movie'}
-            >
-              {score}
-            </button>
-          ))}
-        </div>
-        {ratingError && <span className="field-error">{ratingError}</span>}
-      </div>
-
       {/* Top Reviews & Trending Hashtags */}
       <TopReviews movieId={movie._id} key={reviewsRefresh} />
+
+      {/* Cast Carousel - Below Top Reviews */}
+      {movie.cast && movie.cast.length > 0 && (
+        <CastCrewCarousel title="Cast" items={movie.cast} type="cast" />
+      )}
+
+      {/* Crew Carousel */}
+      {movie.crew && movie.crew.length > 0 && (
+        <CastCrewCarousel title="Crew" items={movie.crew} type="crew" />
+      )}
 
       {/* Date Selector */}
       {availableDates.length > 0 && (
@@ -308,8 +260,6 @@ export default function MovieDetail() {
           </div>
         </>
       )}
-
-      <MovieReviews movieId={id} />
     </section>
   );
 }
