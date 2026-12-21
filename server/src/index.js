@@ -31,6 +31,7 @@ import reviewRoutes from './routes/reviews.js';
 import wishlistRoutes from './routes/wishlist.js';
 import couponRoutes from './routes/coupons.js';
 import peopleRoutes from './routes/people.js';
+import exploreRoutes from './routes/explore.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import { emailTransportLabel } from './utils/mailer.js';
 import { ensurePromos } from './utils/ensurePromos.js';
@@ -106,6 +107,7 @@ app.use('/api/reviews', reviewRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/people', peopleRoutes);
+app.use('/api/explore', exploreRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

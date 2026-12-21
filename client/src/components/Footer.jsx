@@ -217,6 +217,28 @@ export default function Footer() {
             </div>
           </div>
 
+          {/* Popular Keyword Searches */}
+          <div className="footer-discovery-section">
+            <h4 className="footer-discovery-title">POPULAR SEARCHES</h4>
+            <div className="footer-discovery-links">
+              {[
+                { label: 'Movies in Pune', kw: 'movies-pune' },
+                { label: 'Marathi Movies in Pune', kw: 'marathi-movies-pune' },
+                { label: 'Hindi Movies in Pune', kw: 'hindi-movies-pune' },
+                { label: 'Action Movies in Pune', kw: 'action-movies-pune' },
+                { label: 'Upcoming Movies', kw: 'upcoming-movies' },
+              ].map((item) => (
+                <Link
+                  key={item.kw}
+                  to={`/explore/${encodeURIComponent(item.kw)}`}
+                  className="footer-link"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+
           {/* Newsletter Subscription */}
           <div className="footer-discovery-section">
             <h4 className="footer-discovery-title">STAY UPDATED</h4>

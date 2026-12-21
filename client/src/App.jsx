@@ -7,6 +7,7 @@ import { RequireAuth, RequireAdmin } from './components/RouteGuards';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Movies from './pages/Movies';
+import ExploreMovies from './pages/ExploreMovies';
 import MovieDetail from './pages/MovieDetail';
 import TheatresPage from './pages/TheatresPage';
 import WishlistPage from './pages/WishlistPage';
@@ -38,6 +39,7 @@ export default function App() {
         <main className="container">
           <Routes>
             <Route path="/" element={<Movies />} />
+            <Route path="/explore/:slug" element={<ExploreMovies />} />
             <Route path="/movies/:id" element={<MovieDetail />} />
             <Route path="/movies/:id/buytickets" element={<BuyTickets />} />
             <Route path="/theatres" element={<TheatresPage />} />

@@ -1,0 +1,165 @@
+.explore-page {
+  min-height: 100vh;
+  background-color: var(--bg);
+}
+
+.explore-hero {
+  background: linear-gradient(180deg, #0b0f17, #111827);
+  border-bottom: 1px solid var(--border);
+  padding: 26px 0 24px;
+}
+
+.explore-container {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.explore-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.crumb {
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.crumb:hover { color: var(--text); }
+
+.crumb-sep {
+  color: var(--muted);
+  font-size: 0.8rem;
+  user-select: none;
+}
+
+.crumb-current {
+  color: #3AAFA9;
+  font-weight: 700;
+}
+
+.explore-h1 {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0 0 8px;
+  color: #fff;
+}
+
+.explore-intro {
+  font-size: 1.02rem;
+  color: #94a3b8;
+  margin: 0 0 18px;
+  max-width: 700px;
+  line-height: 1.55;
+}
+
+/* Filter chips row */
+.explore-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.chip-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip-group-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  margin-right: 6px;
+  white-space: nowrap;
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+  text-decoration: none;
+}
+
+.chip:hover { border-color: var(--accent); color: var(--text); }
+
+.chip.chip-active {
+  background: #3AAFA9;
+  border-color: #3AAFA9;
+  color: #fff;
+}
+
+.chip.chip-outline {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.chip.chip-outline:hover { border-color: var(--accent); color: var(--text); }
+
+.explore-reset {
+  margin-left: auto;
+}
+
+/* Results head */
+.explore-results-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 24px 0 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.results-count {
+  font-size: 0.95rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.explore-section-title {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #fff;
+  margin: 0 0 10px;
+  letter-spacing: -0.01em;
+}
+
+.related-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .explore-h1 { font-size: 1.5rem; }
+  .explore-filter-chips { flex-direction: column; align-items: flex-start; }
+  .explore-reset { margin-left: 0; margin-top: 10px; }
+  .chip-group { width: 100%; }
+  .chip-group-label { width: 100%; margin-bottom: 4px; text-align: left; }
+}
