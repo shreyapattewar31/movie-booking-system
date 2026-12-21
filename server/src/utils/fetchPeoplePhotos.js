@@ -232,8 +232,10 @@ const syncPhoto = async (person, photoUrl) => {
  * runs, prints summary, and exits.
  */
 export const fetchPeoplePhotos = async () => {
-  await connectDB();
   const conn = mongoose.connection;
+  if (conn.readyState !== 1) {
+    throw new Error('Mongoose connection not established. Call connectDB() first.');
+  }
   console.log(
     `MongoDB connected: host=${conn.host}, name=${conn.name}`
   );
@@ -271,18 +273,21 @@ export const fetchPeoplePhotos = async () => {
     `\n📊 Summary: ${updatedCount} people got real photos, ${skippedCount} kept fallbacks, ${errors.length} errors.`
   );
 
-  await mongoose.disconnect();
-
   return { updated: updatedCount, skipped: skippedCount, errors };
 };
 
 /** Run directly when invoked as a script (not imported). */
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
-  fetchPeoplePhotos()
-    .then(() => process.exit(0))
+  connectDB()
+    .then(() => fetchPeoplePhotos())
+    .then(() => {
+      mongoose.disconnect();
+      process.exit(0);
+    })
     .catch((err) => {
       console.error(err);
+      mongoose.disconnect();
       process.exit(1);
     });
 }
