@@ -28,6 +28,7 @@ import AdminBlogs from './pages/admin/AdminBlogs';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import PersonProfile from './pages/PersonProfile';
+import BuyTickets from './pages/BuyTickets';
 
 export default function App() {
   return (
@@ -38,6 +39,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Movies />} />
             <Route path="/movies/:id" element={<MovieDetail />} />
+            <Route path="/movies/:id/buytickets" element={<BuyTickets />} />
             <Route path="/theatres" element={<TheatresPage />} />
             <Route path="/movies-in/:city" element={<SeoLanding />} />
             <Route path="/keywords" element={<KeywordIndexPage />} />

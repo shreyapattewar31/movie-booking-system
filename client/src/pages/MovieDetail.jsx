@@ -2,33 +2,25 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import api, { apiError } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { Loader, ErrorMsg, Empty } from '../components/Feedback';
+import { useLocationContext } from '../context/LocationContext';
+import { Loader, ErrorMsg } from '../components/Feedback';
 import WishlistButton from '../components/WishlistButton';
 import InterestedButton from '../components/InterestedButton';
 import RatingModal from '../components/RatingModal';
 import TopReviews from '../components/TopReviews';
 import { Poster } from './Movies';
 import CastCrewCarousel from '../components/CastCrewCarousel';
-import { formatTime } from '../format';
-
-const formatDate = (d) =>
-  new Date(`${d}T00:00:00`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
 
 export default function MovieDetail() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { location: userLocation } = useLocationContext();
   const [movie, setMovie] = useState(null);
-  const [shows, setShows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [related, setRelated] = useState([]);
-  const [selectedDate, setSelectedDate] = useState(null);
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [reviewsRefresh, setReviewsRefresh] = useState(0);
 
@@ -38,10 +30,6 @@ export default function MovieDetail() {
     try {
       const { data } = await api.get(`/movies/${id}`);
       setMovie(data.movie);
-      setShows(data.shows);
-      if (data.shows.length > 0) {
-        setSelectedDate(data.shows[0].date);
-      }
       const genreToken = String(data.movie.genre || '').split('/')[0].trim().toLowerCase();
       if (genreToken) {
         api
@@ -62,19 +50,15 @@ export default function MovieDetail() {
     load();
   }, [id]);
 
+  const handleBookTickets = () => {
+    const params = new URLSearchParams();
+    if (userLocation?.city) params.append('city', userLocation.city);
+    navigate(`/movies/${id}/buytickets?${params.toString()}`);
+  };
+
   if (loading) return <Loader label="Loading movie…" />;
   if (error) return <ErrorMsg message={error} onRetry={load} />;
   if (!movie) return null;
-
-  // Filter shows by selected date
-  const filteredShows = selectedDate ? shows.filter((s) => s.date === selectedDate) : shows;
-  const availableDates = [...new Set(shows.map((s) => s.date))];
-
-  const byTheatre = filteredShows.reduce((acc, s) => {
-    const theatreId = s.theatre?._id || 'unknown';
-    (acc[theatreId] = acc[theatreId] || []).push(s);
-    return acc;
-  }, {});
 
   return (
     <section>
@@ -109,6 +93,25 @@ export default function MovieDetail() {
                 </span>
               )}
             </p>
+            <button
+              onClick={handleBookTickets}
+              style={{
+                backgroundColor: '#F84464',
+                color: 'white',
+                border: 'none',
+                padding: '12px 32px',
+                fontSize: '16px',
+                fontWeight: '600',
+                borderRadius: '6px',
+                marginTop: '16px',
+                cursor: 'pointer',
+                transition: 'background-color 0.3s',
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#E63852'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#F84464'}
+            >
+              Book tickets
+            </button>
           </div>
         </div>
       </div>
@@ -138,7 +141,7 @@ export default function MovieDetail() {
         </div>
       </div>
 
-      {/* Interest & New Rating Modal Section */}
+      {/* Interest & Rate now Section */}
       <div style={{ marginBottom: '40px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
         <InterestedButton
           movieId={movie._id}
@@ -163,89 +166,25 @@ export default function MovieDetail() {
           onClose={() => setShowRatingModal(false)}
           onSubmitSuccess={() => {
             setReviewsRefresh(r => r + 1);
-            // Reload movie to get updated data
             load();
           }}
         />
       )}
 
-      {/* Top Reviews & Trending Hashtags */}
-      <TopReviews movieId={movie._id} key={reviewsRefresh} />
-
-      {/* Cast Carousel - Below Top Reviews */}
+      {/* Cast Carousel - Below the rating section */}
       {movie.cast && movie.cast.length > 0 && (
         <CastCrewCarousel title="Cast" items={movie.cast} type="cast" />
       )}
+
+      {/* Top Reviews & Trending Hashtags */}
+      <TopReviews movieId={movie._id} key={reviewsRefresh} />
 
       {/* Crew Carousel */}
       {movie.crew && movie.crew.length > 0 && (
         <CastCrewCarousel title="Crew" items={movie.crew} type="crew" />
       )}
 
-      {/* Date Selector */}
-      {availableDates.length > 0 && (
-        <div style={{ marginBottom: '32px' }}>
-          <h2 className="section-title">Select Show Date</h2>
-          <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px' }}>
-            {availableDates.map((date) => (
-              <button
-                key={date}
-                type="button"
-                onClick={() => setSelectedDate(date)}
-                className={`btn ${selectedDate === date ? 'btn-primary' : 'btn-outline'} btn-sm`}
-                style={{ whiteSpace: 'nowrap' }}
-              >
-                {formatDate(date)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <h2 className="section-title">Showtimes & Theatres</h2>
-      {filteredShows.length === 0 && <Empty message="No shows scheduled for this movie yet." />}
-      {Object.entries(byTheatre).map(([theatreId, dayShows]) => {
-        const theatreName = dayShows[0]?.theatre?.name || 'Theatre';
-        const theatreCity = dayShows[0]?.theatre?.city || dayShows[0]?.city || '';
-        return (
-          <div key={theatreId} style={{ marginBottom: '24px', borderRadius: '8px', border: '1px solid #e0e0e0', padding: '16px' }}>
-            <div style={{ marginBottom: '12px' }}>
-              <strong style={{ fontSize: '16px' }}>{theatreName}</strong>
-              <p className="muted small">{theatreCity}</p>
-            </div>
-            <div className="show-list" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '12px' }}>
-              {dayShows.map((s) => {
-                const available = s.totalSeats - s.bookedSeats.length;
-                const soldOut = available <= 0;
-                const ended = new Date(`${s.date}T${s.time}`).getTime() <= Date.now();
-                const fillingFast = !soldOut && !ended && available / s.totalSeats <= 0.3;
-                return (
-                  <div key={s._id}>
-                    {ended ? (
-                      <button className="btn btn-outline btn-sm" disabled style={{ width: '100%' }}>
-                        {formatTime(s.time)} · Ended
-                      </button>
-                    ) : soldOut ? (
-                      <button className="btn btn-outline btn-sm" disabled style={{ width: '100%' }}>
-                        {formatTime(s.time)} · Sold Out
-                      </button>
-                    ) : (
-                      <Link className="btn btn-sm" to={`/shows/${s._id}/book`} style={{ width: '100%', textAlign: 'center' }}>
-                        {formatTime(s.time)}
-                        {fillingFast && <span style={{ display: 'block', fontSize: '11px' }}>Filling Fast</span>}
-                      </Link>
-                    )}
-                    <p className="muted small" style={{ marginTop: '4px', textAlign: 'center', fontSize: '11px' }}>
-                      ₹{s.pricing?.silver} · {Math.max(0, available)}/{s.totalSeats}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
-
+      {/* Related Movies */}
       {related.length > 0 && (
         <>
           <h2 className="section-title">You might also like</h2>

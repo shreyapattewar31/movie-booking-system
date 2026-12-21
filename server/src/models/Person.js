@@ -28,7 +28,19 @@ const personSchema = new mongoose.Schema(
     },
     roles: {
       type: [String],
-      enum: ['Actor', 'Director', 'Producer', 'Screenwriter', 'Cinematographer', 'Music Composer', 'Editor', 'Other'],
+      enum: [
+        'Actor',
+        'Director',
+        'Producer',
+        'Screenwriter',
+        'Writer',
+        'Cinematographer',
+        'Music Composer',
+        'Music Director',
+        'Editor',
+        'Interior Designer',
+        'Other',
+      ],
       default: ['Actor'],
     },
     born: {

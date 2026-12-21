@@ -62,13 +62,22 @@ export default function PersonProfile() {
 
         <div className="person-hero-content">
           <div className="person-profile-card">
-            {person.photoUrl && (
-              <img
-                src={person.photoUrl}
-                alt={person.name}
-                className="person-portrait"
-              />
-            )}
+            <div className="portrait-wrapper">
+              {person.photoUrl ? (
+                <img
+                  src={person.photoUrl}
+                  alt={person.name}
+                  className="person-portrait"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <span className="portrait-initials">
+                  {person.name ? person.name.charAt(0).toUpperCase() : '?'}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="person-details">

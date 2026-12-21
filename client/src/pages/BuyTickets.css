@@ -1,0 +1,414 @@
+.buy-tickets-page {
+  padding: 24px 0;
+  background-color: #0b0f17;
+  color: #f3f4f6;
+  min-height: 100vh;
+}
+
+/* Header */
+.buy-tickets-header {
+  background-color: #111827;
+  padding: 20px 0;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #1f2937;
+}
+
+.header-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.back-link {
+  display: inline-block;
+  color: #9ca3af;
+  text-decoration: none;
+  font-weight: 500;
+  margin-bottom: 8px;
+  font-size: 14px;
+  transition: color 0.2s;
+}
+
+.back-link:hover {
+  color: #d1d5db;
+}
+
+.movie-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: #f3f4f6;
+  margin: 0 0 12px 0;
+}
+
+.movie-metadata {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  background-color: #161c28;
+  color: #d1d5db;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid #1f2937;
+}
+
+/* City Indicator */
+.city-indicator {
+  max-width: 1200px;
+  margin: 0 auto 24px;
+  padding: 0 20px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.city-indicator .label {
+  color: #9ca3af;
+  font-weight: 500;
+}
+
+.city-indicator .city-name {
+  color: #f3f4f6;
+  font-weight: 600;
+}
+
+/* Date Strip */
+.date-strip-wrapper {
+  background-color: #0b0f17;
+  padding: 16px 0;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #1f2937;
+}
+
+.date-strip {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+.date-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.date-button {
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  border: 1px solid #1f2937;
+  border-radius: 6px;
+  background-color: #161c28;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.2s;
+  min-width: 70px;
+}
+
+.date-button:hover {
+  border-color: #F84464;
+  background-color: #1f2937;
+}
+
+.date-button.active {
+  background-color: #F84464;
+  border-color: #F84464;
+  color: white;
+}
+
+.date-button .day-of-week {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #9ca3af;
+  margin-bottom: 4px;
+}
+
+.date-button.active .day-of-week {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.date-button .date-number {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f3f4f6;
+  margin-bottom: 2px;
+}
+
+.date-button.active .date-number {
+  color: white;
+}
+
+.date-button .month {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.date-button.active .month {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* Filter Bar */
+.filter-bar {
+  max-width: 1200px;
+  margin: 0 auto 24px;
+  padding: 0 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.filter-info {
+  font-size: 14px;
+  color: #9ca3af;
+}
+
+.result-count {
+  font-weight: 500;
+  color: #f3f4f6;
+}
+
+.filter-legend {
+  display: flex;
+  gap: 16px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #d1d5db;
+}
+
+.legend-item .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.legend-item.available .dot {
+  background-color: #22c55e;
+}
+
+.legend-item.filling-fast .dot {
+  background-color: #f59e0b;
+}
+
+/* Shows Container */
+.shows-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.theatre-section {
+  background-color: #111827;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 20px;
+  border: 1px solid #1f2937;
+}
+
+.theatre-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #1f2937;
+}
+
+.theatre-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #f3f4f6;
+  margin: 0 0 4px 0;
+}
+
+.theatre-info {
+  font-size: 12px;
+  color: #9ca3af;
+  margin: 0;
+}
+
+/* Showtime Grid */
+.showtime-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 12px;
+}
+
+.showtime-pill {
+  padding: 12px;
+  border: 1.5px solid #1f2937;
+  border-radius: 6px;
+  background-color: #0f172a;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: #d1d5db;
+}
+
+.showtime-pill:hover:not(:disabled) {
+  border-color: #F84464;
+  background-color: #161c28;
+  transform: translateY(-2px);
+}
+
+.showtime-pill.available {
+  border-color: #22c55e;
+  color: #4ade80;
+}
+
+.showtime-pill.available:hover {
+  background-color: rgba(34, 197, 94, 0.1);
+}
+
+.showtime-pill.filling-fast {
+  border-color: #f59e0b;
+  color: #fbbf24;
+  background-color: rgba(245, 158, 11, 0.1);
+}
+
+.showtime-pill.filling-fast:hover {
+  border-color: #fbbf24;
+}
+
+.showtime-pill.sold-out,
+.showtime-pill.ended {
+  border-color: #374151;
+  color: #6b7280;
+  background-color: #0f172a;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.showtime-pill .time {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.showtime-pill .subtext {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.showtime-pill .price {
+  font-size: 11px;
+  margin-top: 4px;
+  opacity: 0.8;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .movie-title {
+    font-size: 20px;
+  }
+
+  .date-strip {
+    padding: 0 12px;
+    gap: 6px;
+  }
+
+  .date-button {
+    min-width: 60px;
+    padding: 10px 12px;
+  }
+
+  .date-button .date-number {
+    font-size: 16px;
+  }
+
+  .showtime-grid {
+    grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+    gap: 10px;
+  }
+
+  .theatre-section {
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .filter-bar {
+    padding: 0 12px;
+    justify-content: flex-start;
+  }
+
+  .city-indicator {
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .movie-title {
+    font-size: 18px;
+  }
+
+  .movie-metadata {
+    gap: 6px;
+  }
+
+  .badge {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .date-strip {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .date-button {
+    min-width: 55px;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .showtime-grid {
+    grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
+    gap: 8px;
+  }
+
+  .showtime-pill {
+    padding: 10px;
+    font-size: 12px;
+  }
+
+  .showtime-pill .time {
+    font-size: 12px;
+  }
+
+  .theatre-section {
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+
+  .theatre-name {
+    font-size: 14px;
+  }
+
+  .filter-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}

@@ -3,7 +3,7 @@ import Movie from '../models/Movie.js';
 import Show, { hasStarted } from '../models/Show.js';
 import Booking from '../models/Booking.js';
 import Person from '../models/Person.js';
-import { seedPeople, linkRajaShivajiCast } from '../utils/seedPeople.js';
+import { seedPeople, linkAllMovies } from '../utils/seedPeople.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { expirePendingBookings } from '../utils/holds.js';
@@ -120,63 +120,28 @@ router.get(
   })
 );
 
-// POST /api/admin/seed-people — seed sample people and link to movies
+// POST /api/admin/seed-people — seed all cast & crew people and link them to every movie
 router.post(
   '/seed-people',
   asyncHandler(async (req, res) => {
     const people = await seedPeople();
-    
-    // Link people to at least one movie (if movie exists)
-    const movies = await Movie.find().limit(5);
-    
-    for (const person of people) {
-      if (movies.length === 0) break;
-      
-      // For demonstration, add cast/crew to first movie
-      const movie = movies[0];
-      
-      // Check if already added
-      const alreadyCast = movie.cast?.some(c => String(c.slug) === person.slug);
-      const alreadyCrew = movie.crew?.some(c => String(c.slug) === person.slug);
-      
-      if (!alreadyCast && !alreadyCrew) {
-        // Add based on role
-        if (person.roles.includes('Actor')) {
-          movie.cast = movie.cast || [];
-          movie.cast.push({
-            personId: person._id,
-            name: person.name,
-            slug: person.slug,
-            role: person.roles[0],
-            characterOrCredit: person.name,
-            photoUrl: person.photoUrl,
-          });
-        } else {
-          movie.crew = movie.crew || [];
-          movie.crew.push({
-            personId: person._id,
-            name: person.name,
-            slug: person.slug,
-            roles: person.roles,
-            photoUrl: person.photoUrl,
-          });
-        }
-      }
-    }
-    
-    // Save the updated movie
-    if (movies.length > 0) {
-      await movies[0].save();
-    }
+    const movieResults = await linkAllMovies();
 
-    // Also link Raja Shivaji cast to Raja Shivaji movie
-    const rajaResult = await linkRajaShivajiCast();
-    
+    const linkedMovies = movieResults.filter((r) => !r.error);
+    const errors = movieResults.filter((r) => r.error);
+
     res.json({
-      message: 'People seeded successfully',
-      count: people.length,
-      linked: movies.length > 0,
-      rajaShivaji: rajaResult,
+      message: 'People seeded and linked to all movies successfully',
+      peopleUpserted: people.length,
+      moviesLinked: linkedMovies.length,
+      movies: linkedMovies.map((r) => ({
+        title: r.title,
+        castAdded: r.castAdded,
+        crewAdded: r.crewAdded,
+        totalCast: r.totalCast,
+        totalCrew: r.totalCrew,
+      })),
+      errors,
     });
   })
 );

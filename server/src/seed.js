@@ -5,6 +5,7 @@ import Movie from './models/Movie.js';
 import Show from './models/Show.js';
 import Blog from './models/Blog.js';
 import Theatre from './models/Theatre.js';
+import { seedPeople, linkAllMovies } from './utils/seedPeople.js';
 
 const dateFromToday = (offset) => {
   const d = new Date();
@@ -290,6 +291,9 @@ const seed = async () => {
   console.log(`Creating ${theatreData.length} theatres...`);
   const theatres = await Theatre.create(theatreData);
 
+  // Seed people (cast & crew profiles) before movies so we can link them below.
+  await seedPeople();
+
   const movies = await Movie.create([
     {
       title: 'Eetha',
@@ -298,7 +302,7 @@ const seed = async () => {
       language: 'Marathi',
       posterUrl: '/posters/eetha.jpg',
       description:
-        'Inspired by legendary Tamasha and Lavani artist Vithabai Narayangaonkar, Eetha follows her rise from village stages to becoming a cultural icon.',
+        'A fictionalized Hindi musical drama starring Shraddha Kapoor as Tamasha and Lavani artist Eetha Gaonkar, inspired by incidents from the life of Vithabai Narayangaonkar.',
     },
     {
       title: 'Ramayan',
@@ -402,6 +406,16 @@ const seed = async () => {
   ]);
 
   console.log(`Created ${movies.length} movies.`);
+
+  // Link verified cast & crew to every seeded movie (idempotent).
+  const linkResults = await linkAllMovies();
+  for (const r of linkResults) {
+    if (r.error) {
+      console.log(`⚠️  ${r.title}: ${r.error}`);
+    } else {
+      console.log(`✅ ${r.title}: cast=${r.castAdded} crew=${r.crewAdded}`);
+    }
+  }
 
   // Generate shows across all theatres, all movies, for today + 4 days (5 days total)
   const showtimes = ['10:00', '14:30', '19:00', '22:15']; // 4 daily slots

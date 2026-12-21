@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import './CastCrewCarousel.css';
 
@@ -25,6 +25,12 @@ export default function CastCrewCarousel({ title, items, type = 'cast' }) {
       setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 10);
     }
   };
+
+  useEffect(() => {
+    checkScroll();
+    window.addEventListener('resize', checkScroll);
+    return () => window.removeEventListener('resize', checkScroll);
+  }, [items]);
 
   const scroll = (direction) => {
     if (scrollRef.current) {
@@ -62,37 +68,38 @@ export default function CastCrewCarousel({ title, items, type = 'cast' }) {
           onScroll={checkScroll}
         >
           {items.map((person, idx) => {
-            // Fallback: use provided slug or generate from name
             const personSlug = person.slug || generateSlug(person.name);
             const hasPhoto = person.photoUrl && person.photoUrl.trim().length > 0;
+            const profession = type === 'cast'
+              ? person.profession || person.roles?.join(', ') || person.role || 'Actor'
+              : person.roles?.join(', ') || person.role || 'Crew';
 
             return (
               <Link
                 key={personSlug || idx}
                 to={`/person/${personSlug}`}
                 className="cast-crew-card"
+                aria-label={`View ${person.name}'s profile`}
               >
                 <div className="cast-crew-portrait">
-                  {hasPhoto ? (
+                  <span className="portrait-fallback" aria-hidden="true">
+                    {person.name?.charAt(0) || '?'}
+                  </span>
+                  {hasPhoto && (
                     <img
                       src={person.photoUrl}
                       alt={person.name}
                       className="portrait-img"
                       onError={(e) => {
-                        // Fallback if image fails to load
-                        e.target.style.display = 'none';
+                        e.currentTarget.style.display = 'none';
                       }}
                     />
-                  ) : (
-                    <div className="portrait-fallback">{person.name?.charAt(0) || '?'}</div>
                   )}
                 </div>
                 <h4 className="cast-crew-name">{person.name}</h4>
-                {type === 'cast' && person.characterOrCredit && (
-                  <p className="cast-crew-role">{person.characterOrCredit}</p>
-                )}
-                {type === 'crew' && person.roles && (
-                  <p className="cast-crew-role">{person.roles.join(', ')}</p>
+                <p className="cast-crew-role">{profession}</p>
+                {type === 'cast' && person.characterOrCredit && person.characterOrCredit !== person.name && (
+                  <p className="cast-crew-credit">{person.characterOrCredit}</p>
                 )}
               </Link>
             );

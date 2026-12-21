@@ -5,7 +5,9 @@ import Modal from '../../components/Modal';
 import Pagination from '../../components/Pagination';
 import { Loader, ErrorMsg, Empty } from '../../components/Feedback';
 
-const emptyForm = { title: '', genre: '', duration: '', language: '', description: '', posterUrl: '', keywords: '' };
+const emptyForm = { title: '', genre: '', duration: '', language: '', description: '', posterUrl: '', keywords: '', cast: [] };
+
+const ROLES = ['Actor', 'Director', 'Producer', 'Screenwriter', 'Cinematographer', 'Music Composer', 'Editor', 'Other'];
 
 export default function AdminMovies() {
   const [movies, setMovies] = useState([]);
@@ -55,8 +57,14 @@ export default function AdminMovies() {
       language: m.language,
       description: m.description,
       posterUrl: m.posterUrl || '',
-      keywords: (m.keywords || []).join(', '),
-    });
+    keywords: (m.keywords || []).join(', '),
+    cast: (m.cast || []).map((c) => ({
+      name: c.name || '',
+      role: c.role || 'Actor',
+      photoUrl: c.photoUrl || '',
+      character: c.characterOrCredit || '',
+    })),
+  });
     setFormErrors({});
     setModalError('');
     setModalOpen(true);
@@ -83,6 +91,12 @@ export default function AdminMovies() {
       ...form,
       duration: Number(form.duration),
       keywords: form.keywords.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+      cast: form.cast.map((c) => ({
+        name: c.name.trim(),
+        role: c.role,
+        characterOrCredit: c.character.trim() || undefined,
+        photoUrl: c.photoUrl.trim() || undefined,
+      })),
     };
     try {
       if (editing) {
@@ -111,6 +125,22 @@ export default function AdminMovies() {
   };
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+
+  const setCast = (index, key) => (e) => {
+    const cast = [...form.cast];
+    cast[index] = { ...cast[index], [key]: e.target.value };
+    setForm({ ...form, cast });
+  };
+
+  const addCastMember = () => {
+    setForm({ ...form, cast: [...form.cast, { name: '', role: 'Actor', photoUrl: '', character: '' }] });
+  };
+
+  const removeCastMember = (index) => {
+    const cast = [...form.cast];
+    cast.splice(index, 1);
+    setForm({ ...form, cast });
+  };
 
   return (
     <section>
@@ -193,6 +223,54 @@ export default function AdminMovies() {
               Keywords (comma-separated — powers the keyword pages)
               <input value={form.keywords} onChange={set('keywords')} placeholder="e.g. superhero, multiverse, 3d" />
             </label>
+
+            <label style={{ marginTop: '18px', marginBottom: '8px', fontWeight: '600', color: 'var(--muted)' }}>Cast &amp; Crew</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {form.cast.map((c, i) => (
+                <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    className="cast-name"
+                    value={c.name}
+                    onChange={setCast(i, 'name')}
+                    placeholder="Name"
+                    style={{ flex: 1, minWidth: '140px' }}
+                  />
+                  <select
+                    value={c.role}
+                    onChange={setCast(i, 'role')}
+                    style={{ minWidth: '140px' }}
+                  >
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="cast-char"
+                    value={c.character}
+                    onChange={setCast(i, 'character')}
+                    placeholder="Character"
+                    style={{ flex: 1, minWidth: '140px' }}
+                  />
+                  <input
+                    className="cast-photo"
+                    value={c.photoUrl}
+                    onChange={setCast(i, 'photoUrl')}
+                    placeholder="Photo URL"
+                    style={{ flex: 1, minWidth: '160px' }}
+                  />
+                  <button type="button" className="btn btn-danger btn-sm" onClick={() => removeCastMember(i)}>
+                    Remove
+                  </button>
+                </div>
+              ))}
+              {form.cast.length === 0 && <p className="muted small" style={{ margin: 0 }}>No cast added yet.</p>}
+              <button type="button" className="btn btn-outline btn-sm" style={{ width: '100%', marginTop: '6px' }} onClick={addCastMember}>
+                + Add cast member
+              </button>
+            </div>
+
             <button className="btn btn-block" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Add movie'}
             </button>

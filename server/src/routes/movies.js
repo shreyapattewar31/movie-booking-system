@@ -243,7 +243,7 @@ router.post(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, genre, duration, language, description, posterUrl, keywords } = req.body;
+    const { title, genre, duration, language, description, posterUrl, keywords, cast = [], crew = [] } = req.body;
     const movie = await Movie.create({
       title,
       genre,
@@ -252,6 +252,8 @@ router.post(
       description,
       posterUrl,
       keywords: Array.isArray(keywords) ? keywords : String(keywords ?? '').split(','),
+      cast: Array.isArray(cast) ? cast : [],
+      crew: Array.isArray(crew) ? crew : [],
     });
     res.status(201).json({ movie: formatMovie(movie) });
   })
@@ -263,7 +265,7 @@ router.put(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
-    const { title, genre, duration, language, description, posterUrl, keywords } = req.body;
+    const { title, genre, duration, language, description, posterUrl, keywords, cast = [], crew = [] } = req.body;
     const movie = await Movie.findByIdAndUpdate(
       req.params.id,
       {
@@ -274,6 +276,8 @@ router.put(
         description,
         posterUrl,
         keywords: Array.isArray(keywords) ? keywords : String(keywords ?? '').split(','),
+        cast: Array.isArray(cast) ? cast : [],
+        crew: Array.isArray(crew) ? crew : [],
       },
       { new: true, runValidators: true }
     );
