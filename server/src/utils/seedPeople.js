@@ -956,7 +956,10 @@ export const seedPeople = async () => {
     if (!person) {
       person = await Person.create({ ...data, slug });
     } else {
-      await Person.updateOne({ slug }, { $set: { ...data, slug } });
+      // Never overwrite an existing non-empty photoUrl with "" from seed data.
+      const updateData = { ...data, slug };
+      if (!data.photoUrl) delete updateData.photoUrl;
+      await Person.updateOne({ slug }, { $set: updateData });
       person = await Person.findOne({ slug });
     }
     created.push(person);
@@ -984,11 +987,27 @@ export const linkAllMovies = async () => {
     }
 
     const cast = [];
+    const castPhotoRefresh = [];
+
     for (const entry of plan.cast || []) {
       const person = peopleByName.get(entry.name);
       if (!person) continue;
-      const already = movie.cast?.some((c) => String(c.personId) === String(person._id));
-      if (already) continue;
+      const existingEntry = movie.cast?.find(
+        (c) => String(c.personId) === String(person._id)
+      );
+      if (existingEntry) {
+        // Already linked: refresh photoUrl if the person now has a real one.
+        if (
+          person.photoUrl &&
+          existingEntry.photoUrl !== person.photoUrl
+        ) {
+          castPhotoRefresh.push({
+            personId: person._id,
+            photoUrl: person.photoUrl,
+          });
+        }
+        continue;
+      }
       cast.push({
         personId: person._id,
         name: person.name,
@@ -1000,11 +1019,26 @@ export const linkAllMovies = async () => {
     }
 
     const crew = [];
+    const crewPhotoRefresh = [];
+
     for (const entry of plan.crew || []) {
       const person = peopleByName.get(entry.name);
       if (!person) continue;
-      const already = movie.crew?.some((c) => String(c.personId) === String(person._id));
-      if (already) continue;
+      const existingEntry = movie.crew?.find(
+        (c) => String(c.personId) === String(person._id)
+      );
+      if (existingEntry) {
+        if (
+          person.photoUrl &&
+          existingEntry.photoUrl !== person.photoUrl
+        ) {
+          crewPhotoRefresh.push({
+            personId: person._id,
+            photoUrl: person.photoUrl,
+          });
+        }
+        continue;
+      }
       crew.push({
         personId: person._id,
         name: person.name,
@@ -1022,10 +1056,27 @@ export const linkAllMovies = async () => {
       await Movie.findByIdAndUpdate(movie._id, update);
     }
 
+    // Refresh photoUrl on already-linked cast entries.
+    for (const { personId, photoUrl } of castPhotoRefresh) {
+      await Movie.updateOne(
+        { _id: movie._id, 'cast.personId': personId },
+        { $set: { 'cast.$.photoUrl': photoUrl } }
+      );
+    }
+
+    // Refresh photoUrl on already-linked crew entries.
+    for (const { personId, photoUrl } of crewPhotoRefresh) {
+      await Movie.updateOne(
+        { _id: movie._id, 'crew.personId': personId },
+        { $set: { 'crew.$.photoUrl': photoUrl } }
+      );
+    }
+
     results.push({
       title,
       castAdded: cast.length,
       crewAdded: crew.length,
+      photoRefreshed: castPhotoRefresh.length + crewPhotoRefresh.length,
       totalCast: movie.cast?.length + cast.length,
       totalCrew: movie.crew?.length + crew.length,
     });

@@ -59,8 +59,47 @@ const fetchPhotoUrl = async (name) => {
   return null;
 };
 
-const run = async () => {
+/**
+ * Sync a fetched photoUrl into Person and all linked Movie.cast / Movie.crew entries.
+ */
+const syncPhoto = async (person, photoUrl) => {
+  await Person.updateOne({ _id: person._id }, { $set: { photoUrl } });
+
+  await Movie.updateMany(
+    { 'cast.personId': person._id },
+    { $set: { 'cast.$[elem].photoUrl': photoUrl } },
+    { arrayFilters: [{ 'elem.personId': person._id }] }
+  );
+  await Movie.updateMany(
+    { 'cast.slug': person.slug },
+    { $set: { 'cast.$[elem].photoUrl': photoUrl } },
+    { arrayFilters: [{ 'elem.slug': person.slug }] }
+  );
+
+  await Movie.updateMany(
+    { 'crew.personId': person._id },
+    { $set: { 'crew.$[elem].photoUrl': photoUrl } },
+    { arrayFilters: [{ 'elem.personId': person._id }] }
+  );
+  await Movie.updateMany(
+    { 'crew.slug': person.slug },
+    { $set: { 'crew.$[elem].photoUrl': photoUrl } },
+    { arrayFilters: [{ 'elem.slug': person.slug }] }
+  );
+};
+
+/**
+ * Fetch photos for all Person documents missing a photoUrl.
+ * Returns { updated, skipped, errors }.
+ * When run directly (node src/utils/fetchPeoplePhotos.js), connects to DB,
+ * runs, prints summary, and exits.
+ */
+export const fetchPeoplePhotos = async () => {
   await connectDB();
+  const conn = mongoose.connection;
+  console.log(
+    `MongoDB connected: host=${conn.host}, name=${conn.name}`
+  );
 
   const peopleWithoutPhoto = await Person.find({
     $or: [{ photoUrl: { $exists: false } }, { photoUrl: '' }, { photoUrl: null }],
@@ -69,56 +108,43 @@ const run = async () => {
   console.log(`Found ${peopleWithoutPhoto.length} people without a photo.`);
 
   let updatedCount = 0;
-  let fallbackCount = 0;
+  let skippedCount = 0;
+  const errors = [];
 
   for (const person of peopleWithoutPhoto) {
-    const photoUrl = await fetchPhotoUrl(person.name);
+    try {
+      const photoUrl = await fetchPhotoUrl(person.name);
 
-    if (photoUrl) {
-      await Person.updateOne({ _id: person._id }, { $set: { photoUrl } });
-
-      // Sync photoUrl into all Movie.cast entries referencing this person
-      await Movie.updateMany(
-        { 'cast.personId': person._id },
-        { $set: { 'cast.$[elem].photoUrl': photoUrl } },
-        { arrayFilters: [{ 'elem.personId': person._id }] }
-      );
-
-      // Also sync by slug as a safety net
-      await Movie.updateMany(
-        { 'cast.slug': person.slug },
-        { $set: { 'cast.$[elem].photoUrl': photoUrl } },
-        { arrayFilters: [{ 'elem.slug': person.slug }] }
-      );
-
-      // Sync photoUrl into all Movie.crew entries referencing this person
-      await Movie.updateMany(
-        { 'crew.personId': person._id },
-        { $set: { 'crew.$[elem].photoUrl': photoUrl } },
-        { arrayFilters: [{ 'elem.personId': person._id }] }
-      );
-
-      await Movie.updateMany(
-        { 'crew.slug': person.slug },
-        { $set: { 'crew.$[elem].photoUrl': photoUrl } },
-        { arrayFilters: [{ 'elem.slug': person.slug }] }
-      );
-
-      updatedCount++;
-      console.log(`✅ ${person.name}: ${photoUrl}`);
-    } else {
-      fallbackCount++;
-      console.log(`⚠️  ${person.name}: no photo found, keeping fallback`);
+      if (photoUrl) {
+        await syncPhoto(person, photoUrl);
+        updatedCount++;
+        console.log(`✅ ${person.name}: ${photoUrl}`);
+      } else {
+        skippedCount++;
+        console.log(`⚠️  ${person.name}: no photo found, keeping fallback`);
+      }
+    } catch (err) {
+      errors.push({ name: person.name, error: err.message });
+      console.error(`❌ ${person.name}: ${err.message}`);
     }
   }
 
-  console.log(`\n📊 Summary: ${updatedCount} people got real photos, ${fallbackCount} kept fallbacks.`);
+  console.log(
+    `\n📊 Summary: ${updatedCount} people got real photos, ${skippedCount} kept fallbacks, ${errors.length} errors.`
+  );
 
   await mongoose.disconnect();
-  process.exit(0);
+
+  return { updated: updatedCount, skipped: skippedCount, errors };
 };
 
-run().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+/** Run directly when invoked as a script (not imported). */
+const isMain = import.meta.url === `file://${process.argv[1]}`;
+if (isMain) {
+  fetchPeoplePhotos()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}

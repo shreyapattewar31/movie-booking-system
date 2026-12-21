@@ -4,6 +4,7 @@ import Show, { hasStarted } from '../models/Show.js';
 import Booking from '../models/Booking.js';
 import Person from '../models/Person.js';
 import { seedPeople, linkAllMovies } from '../utils/seedPeople.js';
+import { fetchPeoplePhotos } from '../utils/fetchPeoplePhotos.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error.js';
 import { expirePendingBookings } from '../utils/holds.js';
@@ -142,6 +143,19 @@ router.post(
         totalCrew: r.totalCrew,
       })),
       errors,
+    });
+  })
+);
+
+// POST /api/admin/fetch-people-photos — fetch real photos from TMDB/Wikipedia
+// for all Person documents missing one, syncing to Movie.cast and Movie.crew.
+router.post(
+  '/fetch-people-photos',
+  asyncHandler(async (req, res) => {
+    const summary = await fetchPeoplePhotos();
+    res.json({
+      message: 'People photos fetched and synced successfully.',
+      ...summary,
     });
   })
 );
